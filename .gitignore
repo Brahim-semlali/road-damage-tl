@@ -33,3 +33,6 @@ runs/
 debug_runs/
 mlflow.db
 mlartifacts/
+
+# --- Demo app checkpoints (downloaded from Drive) ---
+models/
