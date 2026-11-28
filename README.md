@@ -191,6 +191,7 @@ extract them into `models/` (each with `config.json`, `best.pt`, `predictions.np
 `convnextv2__full_finetune__20261127-140509`, `nfnet_f1__full_finetune__20261128-135540`,
 `vit_b16__full_finetune__20261128-011640`. The app uses whichever of them are present.
 Example images: `python -m app.make_examples --data-root <raw images>` (run where the dataset is).
+ONNX export (checked against PyTorch, max softmax difference < 1e-6 for the 5 models): `python -m src.export_onnx --run models/*` writes `exports/<model>.onnx` (git-ignored).
 
 ## Training setup (identical for all models)
 
