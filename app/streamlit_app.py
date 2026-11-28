@@ -19,6 +19,7 @@ import streamlit as st
 from PIL import Image
 
 from app.inference import discover_runs, load_run, predict, to_rgb
+from app.interpret import interpret_comparison, interpret_prediction, study_findings
 from src.compare import MODEL_NAMES, MODEL_ORDER, STRATEGY_NAMES
 
 RESULTS = ROOT / "results"
@@ -81,6 +82,10 @@ def prob_table(probs: dict) -> pd.DataFrame:
     return pd.DataFrame({"Probability": probs}).rename(index=CLASS_INFO)
 
 
+def as_text(lines: list[str]) -> str:
+    return "\n\n".join(["**Interpretation**", *lines])
+
+
 def show_md(path: Path) -> None:
     if path.exists():
         st.markdown(path.read_text(encoding="utf-8"))
@@ -126,8 +131,7 @@ if page == "Diagnostic":
         c2.image(p.overlay, caption="Grad-CAM (regions that drove the prediction)", width="stretch")
         c3.bar_chart(prob_table(p.probs), horizontal=True, sort=False)
         c3.caption(f"Inference time (CPU, forward pass): {p.ms:.0f} ms")
-        if conf < 0.6:
-            st.warning("Low confidence: the model hesitates between several classes.")
+        st.info(as_text(interpret_prediction(p)))
 
 elif page == "Compare models":
     st.title("Compare models")
@@ -138,9 +142,12 @@ elif page == "Compare models":
     if rgb is not None:
         st.image(rgb, caption=caption, width=320)
         table = pd.read_csv(RESULTS / "global_results.csv") if (RESULTS / "global_results.csv").exists() else None
+        summary = st.container()
         cols = st.columns(len(runs))
+        preds = {}
         for col, (model, run) in zip(cols, runs.items()):
             p = predict(get_model(str(run)), rgb)
+            preds[MODEL_NAMES.get(model, model)] = p
             col.markdown(f"**{model_label(model, run)}**")
             col.image(p.overlay, width="stretch")
             col.markdown(f"### {CLASS_INFO.get(p.label, p.label)}")
@@ -153,9 +160,18 @@ elif page == "Compare models":
                     r = row.iloc[0]
                     col.caption(f"{r['Params (M)']:.1f} M parameters · test F1 {r['F1-score']:.3f}")
 
+        summary.info(as_text(interpret_comparison(preds)))
+
 else:
     st.title("Results")
-    tabs = st.tabs(["Global table", "Cross-validation", "Curves", "Grad-CAM & bias"])
+    tabs = st.tabs(["Interpretation", "Global table", "Cross-validation", "Curves", "Grad-CAM & bias"])
+    with tabs[0]:
+        st.markdown("Key findings, computed from the result files of the experiments.")
+        for line in study_findings(RESULTS, runs):
+            st.markdown(f"- {line}")
+        st.caption("Main limit: each class comes from a different image source, so part of the accuracy may "
+                   "come from source cues; the scores are those of this dataset, not of any road photo.")
+    tabs = tabs[1:]
     with tabs[0]:
         st.caption("Fixed test set (310 images). Runs > 1: mean over the runs, standard deviation in the F1 std column.")
         csv = RESULTS / "global_results.csv"

@@ -22,7 +22,7 @@ from torch import nn
 
 from src.compare import MODEL_ORDER
 from src.data.transforms import eval_transforms
-from src.explain.gradcam import target_layers, vit_reshape
+from src.explain.gradcam import road_focus, target_layers, vit_reshape
 from src.models.factory import create_model
 
 RUN_DIR = Path("models")
@@ -43,6 +43,7 @@ class Prediction:
     probs: dict[str, float]
     overlay: np.ndarray      # 224x224x3 uint8: Grad-CAM over the resized image
     ms: float                # forward pass time (CPU), without Grad-CAM
+    road_focus: float | None = None   # share of the Grad-CAM heat in the lower half of the image
 
 
 def discover_runs(root: Path = RUN_DIR) -> dict[str, Path]:
@@ -82,6 +83,7 @@ def predict(m: LoadedModel, rgb: np.ndarray, with_cam: bool = True) -> Predictio
     probs = logits.softmax(1)[0].tolist()
     idx = int(np.argmax(probs))
 
+    focus = None
     shown = cv2.resize(rgb, (m.image_size, m.image_size)).astype(np.float32) / 255.0
     if with_cam:
         reshape = vit_reshape(m.net) if m.model == "vit_b16" else None
@@ -89,8 +91,9 @@ def predict(m: LoadedModel, rgb: np.ndarray, with_cam: bool = True) -> Predictio
                      reshape_transform=reshape) as cam:
             heat = cam(input_tensor=x, targets=[ClassifierOutputTarget(idx)])[0]
         overlay = show_cam_on_image(shown, heat, use_rgb=True)
+        focus = road_focus(heat)
         m.net.zero_grad(set_to_none=True)    # Grad-CAM's backward pass leaves gradients (~1 GB for 5 models)
         m.net.eval()
     else:
         overlay = (shown * 255).astype(np.uint8)
-    return Prediction(m.classes[idx], dict(zip(m.classes, probs)), overlay, ms)
+    return Prediction(m.classes[idx], dict(zip(m.classes, probs)), overlay, ms, focus)
