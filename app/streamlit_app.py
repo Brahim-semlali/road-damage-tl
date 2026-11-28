@@ -19,7 +19,7 @@ import streamlit as st
 from PIL import Image
 
 from app.inference import discover_runs, load_run, predict, to_rgb
-from src.compare import MODEL_NAMES, STRATEGY_NAMES
+from src.compare import MODEL_NAMES, MODEL_ORDER, STRATEGY_NAMES
 
 RESULTS = ROOT / "results"
 EXAMPLES = ROOT / "app" / "examples"
@@ -99,6 +99,10 @@ st.sidebar.markdown("**Available models**")
 if runs:
     for m, r in runs.items():
         st.sidebar.markdown(f"- {model_label(m, r)}")
+    missing = [MODEL_NAMES[m] for m in MODEL_ORDER if m not in runs]
+    if missing:
+        st.sidebar.caption("Missing: " + ", ".join(missing)
+                           + " (download its run folder from Drive `runs/` into `models/`).")
 else:
     st.sidebar.warning("No model in `models/` — see the Diagnostic page.")
 st.sidebar.caption("Inference on CPU. Classes: good, satisfactory, poor, very poor.")
@@ -153,7 +157,7 @@ else:
     st.title("Results")
     tabs = st.tabs(["Global table", "Cross-validation", "Curves", "Grad-CAM & bias"])
     with tabs[0]:
-        st.caption("Fixed test set (310 images). Mean ± std when a configuration was run several times.")
+        st.caption("Fixed test set (310 images). Runs > 1: mean over the runs, standard deviation in the F1 std column.")
         csv = RESULTS / "global_results.csv"
         if csv.exists():
             g = pd.read_csv(csv)

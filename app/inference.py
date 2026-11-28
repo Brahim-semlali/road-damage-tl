@@ -14,7 +14,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import torch
-from PIL import Image
+from PIL import Image, ImageOps
 from pytorch_grad_cam import GradCAM
 from pytorch_grad_cam.utils.image import show_cam_on_image
 from pytorch_grad_cam.utils.model_targets import ClassifierOutputTarget
@@ -46,14 +46,14 @@ class Prediction:
 
 
 def discover_runs(root: Path = RUN_DIR) -> dict[str, Path]:
-    """Newest run with a checkpoint for each model, in the order of the paper."""
+    """Newest complete run (by timestamp, whatever the strategy) for each model, in the order of the paper."""
     found: dict[str, Path] = {}
     if not Path(root).is_dir():
         return found
-    for run in sorted(Path(root).iterdir(), key=lambda p: p.name):   # stamp sorts chronologically
-        parts = run.name.split("__")
-        if len(parts) == 3 and (run / "best.pt").exists() and (run / "config.json").exists():
-            found[parts[0]] = run
+    runs = [r for r in Path(root).iterdir() if len(r.name.split("__")) == 3
+            and all((r / f).exists() for f in ("best.pt", "config.json", "predictions.npz"))]
+    for run in sorted(runs, key=lambda r: r.name.split("__")[2]):     # yyyymmdd-hhmmss sorts chronologically
+        found[run.name.split("__")[0]] = run
     order = {m: i for i, m in enumerate(MODEL_ORDER)}
     return dict(sorted(found.items(), key=lambda kv: order.get(kv[0], 99)))
 
@@ -68,7 +68,8 @@ def load_run(run: Path) -> LoadedModel:
 
 
 def to_rgb(img: Image.Image) -> np.ndarray:
-    return np.asarray(img.convert("RGB"), dtype=np.uint8)
+    """RGB uint8 array, rotated as the photo is displayed (EXIF orientation of phone pictures)."""
+    return np.asarray(ImageOps.exif_transpose(img).convert("RGB"), dtype=np.uint8)
 
 
 def predict(m: LoadedModel, rgb: np.ndarray, with_cam: bool = True) -> Prediction:
@@ -88,6 +89,7 @@ def predict(m: LoadedModel, rgb: np.ndarray, with_cam: bool = True) -> Predictio
                      reshape_transform=reshape) as cam:
             heat = cam(input_tensor=x, targets=[ClassifierOutputTarget(idx)])[0]
         overlay = show_cam_on_image(shown, heat, use_rgb=True)
+        m.net.zero_grad(set_to_none=True)    # Grad-CAM's backward pass leaves gradients (~1 GB for 5 models)
         m.net.eval()
     else:
         overlay = (shown * 255).astype(np.uint8)

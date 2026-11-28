@@ -1,3 +1,4 @@
+import io
 import json
 
 import numpy as np
@@ -11,13 +12,13 @@ from src.models.factory import create_model
 CLASSES = ["good", "satisfactory", "poor", "very_poor"]
 
 
-def make_run(root, stamp="20260101-000000"):
-    run = root / f"scratch_cnn__from_scratch__{stamp}"
+def make_run(root, stamp="20260101-000000", strategy="from_scratch"):
+    run = root / f"scratch_cnn__{strategy}__{stamp}"
     run.mkdir(parents=True)
     torch.manual_seed(0)
     torch.save(create_model("scratch_cnn", 4, pretrained=False).state_dict(), run / "best.pt")
     (run / "config.json").write_text(json.dumps(
-        {"model": "scratch_cnn", "strategy": "from_scratch", "data": {"image_size": 224}}))
+        {"model": "scratch_cnn", "strategy": strategy, "data": {"image_size": 224}}))
     np.savez(run / "predictions.npz", classes=np.array(CLASSES))
     return run
 
@@ -62,3 +63,29 @@ def test_to_rgb_modes(mode):
     rgb = to_rgb(img)
     assert rgb.shape == (40, 50, 3)
     assert rgb.dtype == np.uint8
+
+
+def test_discover_newest_across_strategies(tmp_path):
+    make_run(tmp_path, "20260101-000000", strategy="from_scratch")
+    newest = make_run(tmp_path, "20260202-000000", strategy="aaa_strategy")
+    assert discover_runs(tmp_path) == {"scratch_cnn": newest}
+
+
+def test_discover_requires_predictions(tmp_path):
+    run = make_run(tmp_path)
+    (run / "predictions.npz").unlink()
+    assert discover_runs(tmp_path) == {}
+
+
+def test_predict_frees_gradients(loaded):
+    predict(loaded, np.zeros((100, 100, 3), dtype=np.uint8))
+    assert all(p.grad is None for p in loaded.net.parameters())
+
+
+def test_to_rgb_applies_exif_orientation():
+    img = Image.new("RGB", (40, 20))
+    exif = img.getexif()
+    exif[0x0112] = 6                      # rotate 90 degrees when displayed
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", exif=exif)
+    assert to_rgb(Image.open(io.BytesIO(buf.getvalue()))).shape == (40, 20, 3)
