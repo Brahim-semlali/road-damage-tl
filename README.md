@@ -147,6 +147,25 @@ python -m src.cv_summary --runs runs_cv --out results/cv   # mean ± std, per-fo
 On Colab: [`notebooks/03_cross_validation_colab.ipynb`](notebooks/03_cross_validation_colab.ipynb)
 (resumable, several accounts can run it at the same time).
 
+**Results** (5/5 folds for each configuration, mean ± std over folds; full table in
+[`results/cv/cv_results.md`](results/cv/cv_results.md), per-fold values in `results/cv/cv_per_fold.csv`):
+
+| Configuration | CV accuracy | CV macro F1 | CV AUC | Fixed-test macro F1 |
+|---|---|---|---|---|
+| CNN (scratch) / from scratch | 0.964 ± 0.009 | 0.957 ± 0.010 | 0.994 ± 0.003 | 0.932 ± 0.006 |
+| AlexNet / partial fine-tuning | 0.968 ± 0.009 | 0.963 ± 0.010 | 0.993 ± 0.003 | 0.942 ± 0.004 |
+| ViT-B/16 / full fine-tuning | 0.976 ± 0.006 | 0.972 ± 0.007 | 0.994 ± 0.003 | 0.947 ± 0.009 |
+
+- The ranking of the main experiments is confirmed: ViT-B/16 > AlexNet PFT > scratch CNN, on the
+  held-out folds and on the fixed test set.
+- Paired comparison on the same folds ([`results/cv/cv_pairwise.md`](results/cv/cv_pairwise.md)): ViT vs.
+  scratch CNN +0.015 F1 (paired t-test p = 0.003, Wilcoxon p = 0.062, the smallest value possible with
+  5 folds); AlexNet vs. scratch (+0.006) and ViT vs. AlexNet (+0.009) are not significant (p > 0.27).
+- Held-out-fold scores are 2–3 points higher than on the fixed test set for every configuration, so the
+  fixed test set appears harder than the pool; comparisons are made within the same evaluation set.
+
+![F1 per fold](results/cv/cv_f1_per_fold.png)
+
 ## Training setup (identical for all models)
 
 All runs use [`configs/base.yaml`](configs/base.yaml); only the model and the strategy change.
