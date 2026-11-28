@@ -51,6 +51,8 @@ src/data/         make_splits.py (cleaning + split), eda.py (figures)
 src/models/       model factory and freezing strategies
 src/explain/      Grad-CAM / ViT explainability
 src/utils/        reproducibility helpers
+app/              Streamlit demo app (diagnostic, model comparison, results)
+models/           trained checkpoints for the demo app (git-ignored, from Drive)
 results/          figures and tables used in the paper
 paper/            scientific paper (English)
 docs/             team organisation and planning
@@ -165,6 +167,30 @@ On Colab: [`notebooks/03_cross_validation_colab.ipynb`](notebooks/03_cross_valid
   fixed test set appears harder than the pool; comparisons are made within the same evaluation set.
 
 ![F1 per fold](results/cv/cv_f1_per_fold.png)
+
+## Demo app (Streamlit)
+
+A local app to try the trained models on a road photo and browse the results (CPU, works offline).
+
+- **Diagnostic**: predicted condition, class probabilities, Grad-CAM overlay and CPU inference time.
+- **Compare models**: the same photo through the 5 models side by side.
+- **Results**: global table, cross-validation, ROC / confusion matrices, Grad-CAM and dataset-bias check
+  (needs no checkpoint).
+
+```bash
+python -m venv .venv                     # Python 3.10-3.12
+.venv\Scripts\activate                    # Linux/macOS: source .venv/bin/activate
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+streamlit run app/streamlit_app.py
+```
+
+Checkpoints are not in Git. Download these run folders from `MyDrive/road-damage-tl/runs/` and
+extract them into `models/` (each with `config.json`, `best.pt`, `predictions.npz`, ~1.2 GB in total):
+`scratch_cnn__from_scratch__20261126-224512`, `alexnet__partial_finetune__20261126-234250`,
+`convnextv2__full_finetune__20261127-140509`, `nfnet_f1__full_finetune__20261128-135540`,
+`vit_b16__full_finetune__20261128-011640`. The app uses whichever of them are present.
+Example images: `python -m app.make_examples --data-root <raw images>` (run where the dataset is).
 
 ## Training setup (identical for all models)
 
