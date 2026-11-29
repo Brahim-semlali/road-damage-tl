@@ -33,9 +33,10 @@ def main() -> None:
     t = full_vs_road(a.full, a.road)
     a.out.mkdir(parents=True, exist_ok=True)
     t.to_csv(a.out / "full_vs_road.csv", index=False)
-    fmt = lambda v: f"{v:+.4f}" if isinstance(v, float) and v < 0.5 else (f"{v:.4f}" if isinstance(v, float) else str(v))
+    fmt = lambda c, v: f"{v:+.4f}" if c == DELTA else (f"{v:.4f}" if isinstance(v, float) else str(v))
     md = "\n".join(["| " + " | ".join(t.columns) + " |", "|" + "---|" * len(t.columns)]
-                   + ["| " + " | ".join(fmt(v) for v in row) + " |" for row in t.itertuples(index=False)])
+                   + ["| " + " | ".join(fmt(c, v) for c, v in zip(t.columns, row)) + " |"
+                      for row in t.itertuples(index=False)])
     (a.out / "full_vs_road.md").write_text(
         md + "\n\nSame fixed test set (310 images). Road only = SegFormer road region, gray elsewhere "
         "(src/data/road_mask.py). A negative Δ is the part of the score that came from outside the road.\n",
