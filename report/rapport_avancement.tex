@@ -130,7 +130,7 @@ Date & Commits & Étape réalisée\\
 28/11 & \texttt{b967e83}--\texttt{1bc2714} & Moyenne des runs répétés ($\pm$ écart-type), résultats finaux des 5 modèles\\
 28/11 & \texttt{acf9c6c}--\texttt{117e398} & Validation croisée stratifiée en 5 folds et ses résultats, environnement de calcul\\
 28/11 & \texttt{7b747d8}--\texttt{c22cdfc} & Application Streamlit, export ONNX, corrections de la relecture, interprétation des résultats\\
-29/11 & \texttt{5102619}--\texttt{9fcbcf7} & Rapport d'avancement, entrée « route seule » (segmentation), notebook 04 et réentraînement\\
+29/11 & \texttt{5102619}--\texttt{eaf8b93} & Rapport d'avancement, entrée « route seule » (segmentation), notebook 04, réentraînement des 5 modèles, tests sur photos réelles, message « No majority », modèle par défaut\\
 \bottomrule
 \end{tabularx}
 \caption{Chronologie (historique complet en annexe~\ref{ann:git}).}
@@ -361,7 +361,7 @@ Les courbes ROC de chacune des 13 configurations sont dans \texttt{results/roc/}
 
 \subsection{Analyse}
 \begin{itemize}
-  \item \textbf{Meilleur modèle} : ViT-B/16 en full fine-tuning, F1 macro = 0,954, accuracy = 0,961.
+  \item \textbf{Meilleur modèle} (image entière) : ViT-B/16 en full fine-tuning, F1 macro = 0,954, accuracy = 0,961. Avec l'entrée « route seule » (étape 8), c'est ConvNeXtV2-T qui devient le meilleur (0,962).
   \item \textbf{Le transfert aide} : toutes les configurations pré-entraînées en fine-tuning dépassent le CNN
         scratch (F1 0,916). Gain du meilleur modèle : +0,038. Seul ConvNeXtV2 en feature extraction (0,917) reste
         au niveau du CNN scratch.
@@ -563,7 +563,7 @@ probabilités est de $5{,}7\times10^{-7}$. Le fichier NFNet-F1 pèse 862 Mo.
 
 \subsection{Qualité du code}
 \begin{itemize}
-  \item 16 tests automatiques (\texttt{pytest}) : chargement des runs, prédiction, orientation EXIF, export ONNX,
+  \item 16 tests automatiques (\texttt{pytest}) à cette étape, 29 aujourd'hui avec la route seule : chargement des runs, prédiction, orientation EXIF, export ONNX,
         interprétation. Tous réussis.
   \item Une relecture indépendante du code a relevé 4 problèmes importants, tous corrigés avec un test :
         mémoire occupée par les gradients de Grad-CAM (environ 1,2 Go), photos de téléphone pivotées (EXIF),
@@ -656,7 +656,8 @@ ne sont pas interprétables.
 
 \subsection{Effet dans l'application}
 L'application a une option \textbf{« Road only »}, activée par défaut. Elle affiche ce que voit le modèle et utilise
-les modèles réentraînés placés dans \texttt{models\_road/}. Sinon, elle applique les modèles « image entière » à la
+les modèles réentraînés placés dans \texttt{models\_road/} ; le modèle proposé par défaut est celui qui a le meilleur F1 de
+test parmi les modèles utilisés (ConvNeXtV2-T en mode route seule, ViT-B/16 sur l'image entière). Sinon, elle applique les modèles « image entière » à la
 région de route. Sur la photo d'autoroute, même avec les modèles « image entière », les 5 modèles prédisent alors
 « Very poor » (85 à 95\,\%).
 
