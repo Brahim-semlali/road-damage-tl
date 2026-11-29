@@ -13,6 +13,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pandas as pd
 import torch
 from PIL import Image, ImageOps
 from pytorch_grad_cam import GradCAM
@@ -57,6 +58,20 @@ def discover_runs(root: Path = RUN_DIR) -> dict[str, Path]:
         found[run.name.split("__")[0]] = run
     order = {m: i for i, m in enumerate(MODEL_ORDER)}
     return dict(sorted(found.items(), key=lambda kv: order.get(kv[0], 99)))
+
+
+def best_model(names: list[str], results_csv: Path) -> str:
+    """Installed model with the best test macro F1 in ``results_csv`` (first installed one if unknown)."""
+    from src.compare import MODEL_NAMES
+    try:
+        g = pd.read_csv(results_csv)
+    except (FileNotFoundError, pd.errors.EmptyDataError):
+        return names[0]
+    key = {v: k for k, v in MODEL_NAMES.items()}
+    for display in g.sort_values("F1-score", ascending=False).Model:
+        if key.get(display) in names:
+            return key[display]
+    return names[0]
 
 
 def load_run(run: Path) -> LoadedModel:

@@ -18,7 +18,7 @@ import pandas as pd
 import streamlit as st
 from PIL import Image
 
-from app.inference import discover_runs, load_run, predict, to_rgb
+from app.inference import best_model, discover_runs, load_run, predict, to_rgb
 from app.interpret import interpret_comparison, interpret_prediction, study_findings
 from src.compare import MODEL_NAMES, MODEL_ORDER, STRATEGY_NAMES
 from src.data.road_mask import RoadSegmenter, road_only
@@ -161,8 +161,10 @@ if page == "Diagnostic":
         st.info(DOWNLOAD_HELP)
         st.stop()
     names = list(runs)
-    model = st.selectbox("Model", names, index=names.index("vit_b16") if "vit_b16" in names else 0,
-                         format_func=lambda m: model_label(m, runs[m]))
+    scores = RESULTS / ("road" if road_mode and road_runs else "") / "global_results.csv"   # scores of the models in use
+    default = best_model(names, scores)
+    model = st.selectbox("Model", names, index=names.index(default),
+                         format_func=lambda m: model_label(m, runs[m]) + (" — best test F1" if m == default else ""))
     rgb, caption = pick_image("diag")
     if rgb is not None:
         inp, view = prepare(rgb)

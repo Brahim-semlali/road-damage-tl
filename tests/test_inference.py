@@ -36,6 +36,17 @@ def test_discover_keeps_newest(tmp_path):
     assert runs["scratch_cnn"] == newest
 
 
+def test_best_model_from_results(tmp_path):
+    import pandas as pd
+    from app.inference import best_model
+    csv = tmp_path / "global_results.csv"
+    pd.DataFrame({"Model": ["ViT-B/16", "ConvNeXtV2-T", "AlexNet"], "Strategy": ["Full fine-tuning"] * 3,
+                  "F1-score": [0.958, 0.962, 0.910]}).to_csv(csv, index=False)
+    assert best_model(["alexnet", "convnextv2", "vit_b16"], csv) == "convnextv2"
+    assert best_model(["alexnet", "vit_b16"], csv) == "vit_b16"        # best one not installed: next best
+    assert best_model(["scratch_cnn"], tmp_path / "missing.csv") == "scratch_cnn"
+
+
 def test_discover_missing_folder(tmp_path):
     assert discover_runs(tmp_path / "nope") == {}
 
