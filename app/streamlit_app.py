@@ -142,7 +142,10 @@ if runs:
     for m, r in runs.items():
         st.sidebar.markdown(f"- {model_label(m, r)}")
     missing = [MODEL_NAMES[m] for m in MODEL_ORDER if m not in runs]
-    if missing:
+    if missing and road_mode and road_runs:
+        st.sidebar.caption("Not trained on road-only images yet: " + ", ".join(missing)
+                           + " (notebook 04; or untick *Road only* to use the full-image models).")
+    elif missing:
         st.sidebar.caption("Missing: " + ", ".join(missing)
                            + " (download its run folder from Drive `runs/` into `models/`).")
 else:
