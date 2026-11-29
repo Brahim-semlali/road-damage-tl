@@ -36,6 +36,15 @@ def test_interpret_comparison_agreement_and_fastest():
     assert "C" in text                                        # the disagreeing model is named
 
 
+def test_interpret_comparison_tie_has_no_majority():
+    preds = {"A": pred("good", 0.7), "B": pred("good", 0.6), "C": pred("satisfactory", 0.5),
+             "D": pred("satisfactory", 0.5), "E": pred("poor", 0.4)}
+    text = " ".join(interpret_comparison(preds))
+    assert "no majority" in text.lower()
+    assert "Good" in text and "Satisfactory" in text and "Poor" in text
+    assert "majority answer" not in text                     # no "fastest model giving the majority answer"
+
+
 def test_interpret_comparison_unanimous():
     preds = {"A": pred("good", 0.9), "B": pred("good", 0.8)}
     assert "all 2 models agree" in " ".join(interpret_comparison(preds)).lower()

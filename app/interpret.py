@@ -49,7 +49,17 @@ def interpret_prediction(p: Prediction) -> list[str]:
 
 def interpret_comparison(preds: dict[str, Prediction]) -> list[str]:
     labels = [p.label for p in preds.values()]
-    top = max(set(labels), key=labels.count)
+    counts = sorted(((labels.count(c), c) for c in set(labels)), reverse=True)
+    if len(counts) > 1 and counts[0][0] == counts[1][0]:
+        lines = ["**No majority:** " + ", ".join(
+            f"{_n(c)} ({k}: " + ", ".join(n for n, p in preds.items() if p.label == c) + ")" for k, c in counts)
+            + ". The models disagree: the road is probably between two condition levels, or unlike the "
+              "training images. Check the photo visually."]
+        low = [n for n, p in preds.items() if p.road_focus is not None and p.road_focus < FOCUS_LOW]
+        if low:
+            lines.append("Looking mostly outside the road (road focus < 50%): " + ", ".join(low) + ".")
+        return lines
+    top = counts[0][1]
     agree = [n for n, p in preds.items() if p.label == top]
     others = [n for n in preds if n not in agree]
     if not others:
