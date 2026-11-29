@@ -654,18 +654,127 @@ région de route. Sur la photo d'autoroute, même avec les modèles « image ent
 \caption{Route seule : les 5 modèles prédisent « Very poor », avec un Grad-CAM sur les nids-de-poule.}
 \end{figure}
 
+\subsection{Test des modèles réentraînés sur deux photos réelles}
+Les trois modèles entraînés sur la route seule ont été installés dans l'application (\texttt{models\_road/}) et
+testés sur deux photos d'autoroute marocaine absentes du dataset. La photo~1 montre de gros nids-de-poule. La photo~2
+montre une chaussée surtout intacte avec quelques petits trous et des fissures : un humain hésiterait entre
+\texttt{satisfactory} et \texttt{poor}.
+
+\begin{table}[H]\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcccc}
+\toprule
+Photo & Modèles & CNN scratch & AlexNet & ViT-B/16 & Moyenne\\
+\midrule
+1 & image entière, photo entière & Very poor 39\,\% & \textbf{Good} 63\,\% & \textbf{Good} 57\,\% & --\\
+1 & image entière, route seule & Very poor 85\,\% & Very poor 88\,\% & Very poor 90\,\% & Very poor 90\,\%\\
+1 & \textbf{entraînés route seule} & Very poor 67\,\% & Very poor 60\,\% & Very poor 84\,\% & Very poor 70\,\%\\
+\midrule
+2 & image entière, route seule & Satisfactory 73\,\% & Satisfactory 61\,\% & Good 61\,\% & Satisfactory 37\,\%\\
+2 & \textbf{entraînés route seule} & Satisfactory 48\,\% & Satisfactory 45\,\% & \textbf{Good} 68\,\% & Satisfactory 35\,\%\\
+\bottomrule
+\end{tabular}
+\caption{Prédictions sur deux photos réelles (moyenne : moyenne des probabilités des 3 modèles). Pour la photo 1
+« image entière, route seule », la moyenne porte sur les 5 modèles.}
+\end{table}
+
+\begin{figure}[H]\centering
+\fbox{\includegraphics[width=0.85\linewidth,height=0.45\textheight,keepaspectratio]{test_reel_photo1_diag_vit_route.png}}
+\caption{Photo 1, ViT-B/16 entraîné sur la route seule : « Very poor » à 84,5\,\%, Grad-CAM sur le nid-de-poule.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\fbox{\includegraphics[width=0.85\linewidth,height=0.5\textheight,keepaspectratio]{test_reel_photo2_compare_route.png}}
+\caption{Photo 2, modèles entraînés sur la route seule : 2 modèles sur 3 disent « Satisfactory », ViT-B/16 dit « Good ».}
+\end{figure}
+
+\paragraph{Analyse.}
+\begin{itemize}
+  \item \textbf{Photo 1 : problème corrigé.} Les trois modèles réentraînés sont d'accord (« Very poor ») et le Grad-CAM
+        de ViT-B/16 se concentre sur le nid-de-poule, alors que sur la photo entière ViT et AlexNet disaient « Good ».
+        Les confiances sont plus prudentes (60 à 84\,\%) qu'avec les modèles « image entière » appliqués à la route.
+  \item \textbf{Photo 2 : limite restante.} ViT-B/16 prédit encore « Good » (68\,\%). Son Grad-CAM se porte sur le haut
+        de la région de route (horizon, voitures au loin) : la perspective d'une autoroute large vue depuis une voiture
+        ressemble aux images \texttt{good} du dataset (caméra embarquée), et les petits trous lointains disparaissent
+        presque une fois l'image réduite à 224 px.
+  \item Masquer le ciel ne suffit donc pas pour tous les cas : il faudrait des images de routes comparables (autoroutes
+        marocaines, de toutes classes) dans l'entraînement, ou au moins dans un jeu de test dédié.
+\end{itemize}
+
 \paragraph{Limites de la correction.} Le capot ou les essuie-glaces restent visibles sur certaines images.
 La part de route (donc de gris) diffère selon les classes (28\,\% pour \texttt{good}, 60\,\% pour \texttt{very\_poor}),
-ce qui reste un indice possible. Un seul run par configuration. Sur une autre photo d'autoroute moins abîmée,
-les modèles restent en désaccord : la frontière \texttt{satisfactory}/\texttt{poor} est subjective et le domaine
-(routes marocaines) diffère du dataset.
+et la perspective de la route reste propre à chaque source : ce sont des indices encore possibles. Un seul run par
+configuration ; ConvNeXtV2 et NFNet-F1 ne sont pas encore réentraînés sur la route seule.
 
 \bilan{Une entrée « route seule » par segmentation ; le CNN scratch et AlexNet perdent 2,5 et 3,6 points de F1,
-ViT-B/16 garde 0,958 ; sur la photo réelle, les 5 modèles passent de 3/5 à 5/5 « Very poor ».}
+ViT-B/16 garde 0,958 ; sur la photo 1, on passe de 3/5 à 5/5 « Very poor » puis 3/3 avec les modèles réentraînés ;
+la photo 2 montre la limite restante (perspective d'autoroute).}
 {Mesure chiffrée du biais du dataset, et un modèle (ViT-B/16 route seule) dont le score ne dépend pas du contexte.
 C'est un apport original pour l'article.}
 
 % ------------------------------------------------------------------ 11
+\section{Problèmes rencontrés et solutions}
+\label{sec:problemes}
+
+Le tableau~\ref{tab:problemes} rassemble les difficultés rencontrées depuis le début du projet, dans l'ordre où
+elles sont apparues, avec la solution adoptée et ce qu'il en reste.
+
+\begin{longtable}{p{3.3cm}p{5.6cm}p{6.3cm}}
+\caption{Problèmes rencontrés, solutions et état actuel.}\label{tab:problemes}\\
+\toprule
+Problème & Ce qui s'est passé & Solution / état\\
+\midrule\endfirsthead
+\toprule
+Problème & Ce qui s'est passé & Solution / état\\
+\midrule\endhead
+\multicolumn{3}{l}{\textbf{Données et environnement}}\\
+Téléchargement du dataset & L'API Kaggle demande un jeton à configurer sur chaque compte Colab. &
+\texttt{kagglehub} dans le notebook 00 ; archive gardée sur Drive. \textbf{Résolu.}\\
+Images en double / mal étiquetées & 3 images présentes dans plusieurs classes (6 fichiers) et 2 doublons exacts :
+risque de fuite entre train et test. & Suppression par empreinte MD5 \textbf{avant} le découpage. \textbf{Résolu.}\\
+MLflow bloquait l'entraînement & Le suivi MLflow sur Drive échouait ou ralentissait sur Colab. &
+Base SQLite locale copiée sur Drive ; une erreur MLflow n'arrête plus l'entraînement. \textbf{Résolu.}\\
+Sessions Colab sans GPU & Des runs ont démarré sur CPU (très lents), et Colab coupe les sessions longues. &
+Le notebook refuse de démarrer sans GPU, saute les stratégies déjà entraînées et ignore les runs CPU. Le quota GPU
+gratuit reste une contrainte (comptes de plusieurs membres). \textbf{Contourné.}\\
+Dossier Drive partagé invisible & Le dossier partagé n'apparaissait pas dans \emph{My Drive} des autres membres. &
+Message d'aide dans les notebooks (ajouter un raccourci). \textbf{Résolu.}\\
+Espace Drive & Environ 8~Go de poids de modèles ; Drive presque plein (11,75 / 15~Go). &
+Seuls les runs utiles sont gardés ; nettoyage à prévoir. \textbf{À surveiller.}\\
+\multicolumn{3}{l}{\textbf{Entraînement et évaluation}}\\
+Mémoire GPU de NFNet-F1 & Le batch de 32 ne tient pas sur le T4 (16~Go). &
+Batch 16 $\times$ 2 pas d'accumulation (= 32) et entraînement en 224 px. \textbf{Résolu} (compromis noté).\\
+Résultats non reproductibles au bit près & Sur GPU, deux runs avec la même graine donnent des F1 différents. &
+AlexNet entraîné 3 fois : écart-type de 0,004 à 0,006, utilisé pour juger si un écart est réel. \textbf{Mesuré.}\\
+Coût de la validation croisée & 13 configurations $\times$ 5 folds dépassent nos heures de GPU. &
+Validation croisée sur 3 configurations ; notebook reprenable, utilisable par plusieurs comptes en même temps. \textbf{Contourné.}\\
+\multicolumn{3}{l}{\textbf{Application}}\\
+Python 3.14 sur le PC & La version de Python par défaut du PC n'était pas compatible avec toutes les bibliothèques (PyTorch, Streamlit). &
+Environnement virtuel en Python 3.12. \textbf{Résolu.}\\
+Bugs trouvés en relecture & Mémoire de Grad-CAM non libérée (1,2~Go), photos de téléphone pivotées (EXIF), mauvais run
+choisi, plantage sans \texttt{predictions.npz}. & 4 corrections, chacune avec un test automatique. \textbf{Résolu.}\\
+\multicolumn{3}{l}{\textbf{Le modèle ne se concentrait pas sur la route (problème principal)}}\\
+Biais de source & Chaque classe vient d'une source d'images différente (EDA, étape 1). Le Grad-CAM montrait que le CNN
+scratch et ConvNeXtV2 regardaient autant le ciel et les bâtiments que la route (focus $<$ 0,5). &
+Indicateur « focus route » ajouté au Grad-CAM et avertissement dans l'application. \textbf{Mesuré.}\\
+Erreur sur une vraie photo & Sur une autoroute marocaine pleine de nids-de-poule, ViT-B/16 et AlexNet prédisaient
+« Good » en regardant le ciel. & Entrée « route seule » par segmentation (étape 8) : 5/5 puis 3/3 modèles disent
+« Very poor ». \textbf{Résolu pour ce cas.}\\
+Le masque effaçait les dégâts & Un masque pixel par pixel retirait les nids-de-poule, que le modèle de segmentation ne
+classe pas comme « route ». & Enveloppe convexe remplie de la route, qui garde les trous. \textbf{Résolu.}\\
+Gros plans sans route visible & Sur les photos d'un trou seul, la segmentation ne trouve presque pas de route. &
+Secours : moitié basse de l'image (0,8\,\% des images). \textbf{Résolu.}\\
+Perspective d'autoroute & Sur la photo 2, ViT-B/16 (même réentraîné) dit encore « Good » : la vue d'une autoroute
+large ressemble aux images \texttt{good} du dataset. & Jeu de photos de routes marocaines à constituer pour
+tester et réentraîner. \textbf{Ouvert.}\\
+\bottomrule
+\end{longtable}
+
+\bilan{Les problèmes techniques (données, Colab, mémoire, application) sont résolus ou contournés. Le problème
+principal, un modèle qui ne regardait pas la route, a été mesuré puis en grande partie corrigé.}
+{Montre la démarche : chaque problème a été détecté par une mesure (EDA, Grad-CAM, test sur photo réelle), puis
+traité et vérifié. Les problèmes encore ouverts sont identifiés et orientent la suite du projet.}
+
+% ------------------------------------------------------------------ 12
 \section{Bilan, limites et travail restant}
 \label{sec:bilan}
 
