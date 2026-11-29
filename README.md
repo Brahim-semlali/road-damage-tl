@@ -210,6 +210,18 @@ python -m src.compare --runs runs_road --out results/road
 python -m src.road_summary                                             # results/road/full_vs_road.md
 ```
 
+**Results** (same fixed test set, one run per road-only configuration; [`results/road/`](results/road/)):
+
+| Configuration | Macro F1 full image | Macro F1 road only | Δ |
+|---|---|---|---|
+| CNN (scratch) / from scratch | 0.916 | 0.891 | −0.025 |
+| AlexNet / partial fine-tuning | 0.946 (3 runs, std 0.004) | 0.910 | −0.036 |
+| ViT-B/16 / full fine-tuning | 0.954 | **0.958** | +0.004 |
+
+The scratch CNN and AlexNet lose 2.5–3.6 F1 points when the context is hidden (part of their score came
+from the image source); ViT-B/16 does not, and the gain of transfer learning over the scratch CNN grows from
++0.038 to +0.067. Poor → Satisfactory remains the main error.
+
 On Colab: [`notebooks/04_road_only_colab.ipynb`](notebooks/04_road_only_colab.ipynb). In the demo app the
 **Road only** option (on by default) shows what the models see; it uses the road-trained runs placed in
 `models_road/`, or the full-image models applied to the road region if there are none.

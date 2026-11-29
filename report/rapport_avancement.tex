@@ -130,6 +130,7 @@ Date & Commits & Étape réalisée\\
 28/11 & \texttt{b967e83}--\texttt{1bc2714} & Moyenne des runs répétés ($\pm$ écart-type), résultats finaux des 5 modèles\\
 28/11 & \texttt{acf9c6c}--\texttt{117e398} & Validation croisée stratifiée en 5 folds et ses résultats, environnement de calcul\\
 28/11 & \texttt{7b747d8}--\texttt{c22cdfc} & Application Streamlit, export ONNX, corrections de la relecture, interprétation des résultats\\
+29/11 & \texttt{5102619}--\texttt{9fcbcf7} & Rapport d'avancement, entrée « route seule » (segmentation), notebook 04 et réentraînement\\
 \bottomrule
 \end{tabularx}
 \caption{Chronologie (historique complet en annexe~\ref{ann:git}).}
@@ -575,6 +576,96 @@ vérifié ; 16 tests réussis.}
 automatique rend les résultats lisibles par un non-spécialiste et rappelle les limites du dataset.}
 
 % ------------------------------------------------------------------ 10
+\section{Étape 8 -- Entrée « route seule » : corriger le biais de source}
+
+\subsection{Problème observé sur une vraie photo}
+Une photo d'autoroute marocaine abîmée (nids-de-poule, grand ciel bleu, vue de type caméra embarquée), absente
+du dataset, a été testée dans l'application. Sur l'image entière, \textbf{ViT-B/16 et AlexNet prédisent « Good »},
+avec un Grad-CAM tourné vers le ciel et l'horizon (focus route $<$ 50\,\%). Ce cadrage ressemble aux images
+\texttt{good} du dataset (caméra embarquée), ce qui confirme le biais de source identifié à l'étape~1.
+
+\begin{figure}[H]\centering
+\fbox{\includegraphics[width=0.85\linewidth,height=0.42\textheight,keepaspectratio]{app_compare_autoroute_image_entiere.png}}
+\caption{Image entière : 3 modèles sur 5 prédisent « Very poor », AlexNet et ViT-B/16 prédisent « Good ».}
+\end{figure}
+
+\subsection{Méthode}
+\texttt{src/data/road\_mask.py} ne garde que la région de la route :
+\begin{enumerate}
+  \item un modèle de segmentation pré-entraîné sur des scènes de rue (SegFormer-B0, Cityscapes) détecte les pixels « route » ;
+  \item on garde l'\textbf{enveloppe convexe remplie} de ces pixels. Un masque pixel par pixel effacerait les
+        nids-de-poule eux-mêmes, que le modèle de segmentation ne classe pas comme « route » ;
+  \item le reste de l'image est mis en gris et l'image est recadrée sur la route ;
+  \item si moins de 10\,\% de route est détectée (gros plan d'un trou), on garde la moitié basse de l'image.
+\end{enumerate}
+
+Les 2\,066 images ont été traitées une fois sur Colab (\texttt{src/data/make\_road\_images.py}). La route occupe
+en moyenne 28\,\% des images \texttt{good}, 36\,\% des \texttt{poor}, 58\,\% des \texttt{satisfactory} et 60\,\%
+des \texttt{very\_poor} ; le secours « moitié basse » n'a servi que pour 0,8\,\% des images (5,1\,\% des \texttt{very\_poor}).
+Trois configurations ont ensuite été réentraînées dans les mêmes conditions, avec le même découpage
+(notebook \texttt{04\_road\_only\_colab.ipynb}).
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.8\linewidth]{segmentation_exemples.png}
+\caption{Image d'origine (gauche) et ce que voit le modèle (droite), sur la photo testée et 20 images du dataset.}
+\end{figure}
+
+\subsection{Résultats : image entière vs route seule}
+\begin{table}[H]\centering\small
+\begin{tabular}{llrrr}
+\toprule
+Modèle & Stratégie & F1 image entière & F1 route seule & $\Delta$F1\\
+\midrule
+CNN scratch & From scratch & 0,916 & 0,891 & $-$0,025\\
+AlexNet & Partial FT & 0,946 & 0,910 & $-$0,036\\
+ViT-B/16 & Full FT & 0,954 & \textbf{0,958} & +0,004\\
+\bottomrule
+\end{tabular}
+\caption{Même jeu de test fixe (310 images). Route seule : un run par configuration ; AlexNet image entière : moyenne de 3 runs
+(écart-type 0,004). Source : \texttt{results/road/full\_vs\_road.md}.}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{road/confusion_best_per_model.png}
+\caption{Matrices de confusion des modèles entraînés sur la route seule.}
+\end{figure}
+
+\paragraph{Interprétation.}
+\begin{itemize}
+  \item \textbf{Le CNN scratch et AlexNet perdent 2,5 et 3,6 points de F1} quand on leur cache le reste de l'image.
+        Pour AlexNet, la perte dépasse largement la variation d'un run à l'autre (0,004). Une partie de leur score
+        venait donc du contexte (ciel, bâtiments, cadrage) et non de la chaussée.
+  \item \textbf{ViT-B/16 ne perd rien} (0,958 contre 0,954) : il lisait déjà la route. C'est cohérent avec son
+        focus route, le plus élevé à l'étape 5.
+  \item \textbf{L'apport du transfer learning est plus grand} quand le biais est retiré : l'écart ViT -- CNN scratch
+        passe de +0,038 à +0,067 de F1.
+  \item L'erreur principale reste la confusion \texttt{poor} $\rightarrow$ \texttt{satisfactory} (17\,\% des routes
+        \texttt{poor} pour ViT, 25\,\% pour AlexNet, 36\,\% pour le CNN scratch).
+\end{itemize}
+
+\subsection{Effet dans l'application}
+L'application a une option \textbf{« Road only »}, activée par défaut. Elle affiche ce que voit le modèle et utilise
+les modèles réentraînés placés dans \texttt{models\_road/}. Sinon, elle applique les modèles « image entière » à la
+région de route. Sur la photo d'autoroute, même avec les modèles « image entière », les 5 modèles prédisent alors
+« Very poor » (85 à 95\,\%).
+
+\begin{figure}[H]\centering
+\fbox{\includegraphics[width=0.85\linewidth,height=0.5\textheight,keepaspectratio]{app_compare_autoroute_route_seule.png}}
+\caption{Route seule : les 5 modèles prédisent « Very poor », avec un Grad-CAM sur les nids-de-poule.}
+\end{figure}
+
+\paragraph{Limites de la correction.} Le capot ou les essuie-glaces restent visibles sur certaines images.
+La part de route (donc de gris) diffère selon les classes (28\,\% pour \texttt{good}, 60\,\% pour \texttt{very\_poor}),
+ce qui reste un indice possible. Un seul run par configuration. Sur une autre photo d'autoroute moins abîmée,
+les modèles restent en désaccord : la frontière \texttt{satisfactory}/\texttt{poor} est subjective et le domaine
+(routes marocaines) diffère du dataset.
+
+\bilan{Une entrée « route seule » par segmentation ; le CNN scratch et AlexNet perdent 2,5 et 3,6 points de F1,
+ViT-B/16 garde 0,958 ; sur la photo réelle, les 5 modèles passent de 3/5 à 5/5 « Very poor ».}
+{Mesure chiffrée du biais du dataset, et un modèle (ViT-B/16 route seule) dont le score ne dépend pas du contexte.
+C'est un apport original pour l'article.}
+
+% ------------------------------------------------------------------ 11
 \section{Bilan, limites et travail restant}
 \label{sec:bilan}
 
@@ -590,6 +681,7 @@ Résultats & ViT-B/16 full FT : F1 0,954 ; gain du transfert +0,038 & Répond au
 Grad-CAM & Focus route de 0,47 à 0,61 & Contrôle du biais, confiance dans les meilleurs modèles\\
 Validation croisée & Classement confirmé, ViT vs scratch $p$ = 0,003 & Robustesse statistique des conclusions\\
 Application & Streamlit 3 pages, ONNX, 16 tests & Démonstration et déploiement possible\\
+Route seule & AlexNet $-$0,036, scratch $-$0,025, ViT +0,004 de F1 ; photo réelle corrigée & Biais mesuré, modèle fondé sur la chaussée\\
 \bottomrule
 \end{longtable}
 
@@ -606,6 +698,9 @@ Application & Streamlit 3 pages, ONNX, 16 tests & Démonstration et déploiement
 
 \subsection{Travail restant}
 \begin{itemize}
+  \item Télécharger les 3 modèles « route seule » (\texttt{runs\_road/}) dans \texttt{models\_road/}, les tester sur les
+        photos réelles ; réentraîner ConvNeXtV2 et NFNet-F1 sur la route seule et calculer leur Grad-CAM.
+  \item Constituer un petit jeu de test de routes marocaines (20 à 30 photos par classe) pour mesurer la performance hors dataset.
   \item Générer les images d'exemple de l'application sur Colab (\texttt{python -m app.make\_examples}).
   \item Enregistrer l'environnement exact (\texttt{env/requirements-lock.txt}, \texttt{env/environment.md}).
   \item Compléter les noms de l'équipe et le tableau des contributions ; inviter tous les membres sur GitHub.

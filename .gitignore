@@ -43,3 +43,4 @@ report/*.log
 report/*.toc
 report/*.out
 models_road/
+results_road.zip
