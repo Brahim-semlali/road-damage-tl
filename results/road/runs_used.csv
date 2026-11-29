@@ -1,4 +1,6 @@
 model,strategy,dir,n_runs,test_f1_macro_mean
 scratch_cnn,from_scratch,/content/drive/MyDrive/road-damage-tl/runs_road/scratch_cnn__from_scratch__20261129-172750,1,0.8912994602931738
 alexnet,partial_finetune,/content/drive/MyDrive/road-damage-tl/runs_road/alexnet__partial_finetune__20261129-173444,1,0.910180418876071
+convnextv2,full_finetune,/content/drive/MyDrive/road-damage-tl/runs_road/convnextv2__full_finetune__20261129-200805,1,0.9618406285072951
+nfnet_f1,full_finetune,/content/drive/MyDrive/road-damage-tl/runs_road/nfnet_f1__full_finetune__20261129-201848,1,0.9436231356521212
 vit_b16,full_finetune,/content/drive/MyDrive/road-damage-tl/runs_road/vit_b16__full_finetune__20261129-174235,1,0.957899476557663

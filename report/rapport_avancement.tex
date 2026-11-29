@@ -602,7 +602,7 @@ avec un Grad-CAM tourné vers le ciel et l'horizon (focus route $<$ 50\,\%). Ce 
 Les 2\,066 images ont été traitées une fois sur Colab (\texttt{src/data/make\_road\_images.py}). La route occupe
 en moyenne 28\,\% des images \texttt{good}, 36\,\% des \texttt{poor}, 58\,\% des \texttt{satisfactory} et 60\,\%
 des \texttt{very\_poor} ; le secours « moitié basse » n'a servi que pour 0,8\,\% des images (5,1\,\% des \texttt{very\_poor}).
-Trois configurations ont ensuite été réentraînées dans les mêmes conditions, avec le même découpage
+La meilleure stratégie de chacun des 5 modèles a ensuite été réentraînée dans les mêmes conditions, avec le même découpage
 (notebook \texttt{04\_road\_only\_colab.ipynb}).
 
 \begin{figure}[H]\centering
@@ -618,7 +618,9 @@ Modèle & Stratégie & F1 image entière & F1 route seule & $\Delta$F1\\
 \midrule
 CNN scratch & From scratch & 0,916 & 0,891 & $-$0,025\\
 AlexNet & Partial FT & 0,946 & 0,910 & $-$0,036\\
-ViT-B/16 & Full FT & 0,954 & \textbf{0,958} & +0,004\\
+ConvNeXtV2-T & Full FT & 0,943 & \textbf{0,962} & +0,019\\
+NFNet-F1 & Full FT & 0,951 & 0,944 & $-$0,007\\
+ViT-B/16 & Full FT & 0,954 & 0,958 & +0,004\\
 \bottomrule
 \end{tabular}
 \caption{Même jeu de test fixe (310 images). Route seule : un run par configuration ; AlexNet image entière : moyenne de 3 runs
@@ -630,17 +632,26 @@ ViT-B/16 & Full FT & 0,954 & \textbf{0,958} & +0,004\\
 \caption{Matrices de confusion des modèles entraînés sur la route seule.}
 \end{figure}
 
-\paragraph{Interprétation.}
+\paragraph{Interprétation.} Les écarts inférieurs à environ 0,006 (variation d'un run à l'autre mesurée sur AlexNet)
+ne sont pas interprétables.
 \begin{itemize}
   \item \textbf{Le CNN scratch et AlexNet perdent 2,5 et 3,6 points de F1} quand on leur cache le reste de l'image.
         Pour AlexNet, la perte dépasse largement la variation d'un run à l'autre (0,004). Une partie de leur score
         venait donc du contexte (ciel, bâtiments, cadrage) et non de la chaussée.
-  \item \textbf{ViT-B/16 ne perd rien} (0,958 contre 0,954) : il lisait déjà la route. C'est cohérent avec son
-        focus route, le plus élevé à l'étape 5.
-  \item \textbf{L'apport du transfer learning est plus grand} quand le biais est retiré : l'écart ViT -- CNN scratch
-        passe de +0,038 à +0,067 de F1.
-  \item L'erreur principale reste la confusion \texttt{poor} $\rightarrow$ \texttt{satisfactory} (17\,\% des routes
-        \texttt{poor} pour ViT, 25\,\% pour AlexNet, 36\,\% pour le CNN scratch).
+  \item \textbf{ConvNeXtV2-T gagne 1,9 point et devient le meilleur modèle} (F1 0,962, accuracy 0,968). À l'étape 5,
+        c'était le modèle pré-entraîné qui regardait le moins la route (focus 0,498) : pour lui, le contexte était
+        surtout du bruit, et le retirer l'aide.
+  \item \textbf{ViT-B/16 et NFNet-F1 ne changent presque pas} (+0,004 et $-$0,007, de l'ordre du bruit) : ils lisaient
+        déjà surtout la route, ce qui est cohérent avec leur focus route, le plus élevé à l'étape 5 (environ 0,61).
+  \item \textbf{La conclusion « l'architecture compte peu » ne tient plus.} Sur l'image entière, les meilleurs F1 des modèles
+        pré-entraînés étaient à 0,011 les uns des autres ; sur la route seule, l'écart monte à 0,052 (AlexNet 0,910,
+        ConvNeXtV2 0,962). Les architectures modernes (ConvNeXtV2, ViT) lisent mieux la chaussée ; l'ancien AlexNet
+        profitait du biais.
+  \item \textbf{L'apport du transfer learning est plus grand} quand le biais est retiré : l'écart entre le meilleur
+        modèle et le CNN scratch passe de +0,038 à +0,071 de F1.
+  \item L'erreur principale reste la confusion \texttt{poor} $\rightarrow$ \texttt{satisfactory} (15\,\% des routes
+        \texttt{poor} pour ConvNeXtV2, 17\,\% pour ViT, 19\,\% pour NFNet, 25\,\% pour AlexNet, 36\,\% pour le CNN scratch).
+        Les routes \texttt{very\_poor} sont toutes reconnues par ConvNeXtV2, NFNet et ViT.
 \end{itemize}
 
 \subsection{Effet dans l'application}
@@ -703,12 +714,12 @@ Photo & Modèles & CNN scratch & AlexNet & ViT-B/16 & Moyenne\\
 \paragraph{Limites de la correction.} Le capot ou les essuie-glaces restent visibles sur certaines images.
 La part de route (donc de gris) diffère selon les classes (28\,\% pour \texttt{good}, 60\,\% pour \texttt{very\_poor}),
 et la perspective de la route reste propre à chaque source : ce sont des indices encore possibles. Un seul run par
-configuration ; ConvNeXtV2 et NFNet-F1 ne sont pas encore réentraînés sur la route seule.
+configuration.
 
 \bilan{Une entrée « route seule » par segmentation ; le CNN scratch et AlexNet perdent 2,5 et 3,6 points de F1,
-ViT-B/16 garde 0,958 ; sur la photo 1, on passe de 3/5 à 5/5 « Very poor » puis 3/3 avec les modèles réentraînés ;
+ConvNeXtV2 gagne 1,9 point et devient le meilleur modèle (0,962), ViT-B/16 et NFNet-F1 ne changent presque pas ; sur la photo 1, on passe de 3/5 à 5/5 « Very poor » puis 3/3 avec les modèles réentraînés ;
 la photo 2 montre la limite restante (perspective d'autoroute).}
-{Mesure chiffrée du biais du dataset, et un modèle (ViT-B/16 route seule) dont le score ne dépend pas du contexte.
+{Mesure chiffrée du biais du dataset pour les 5 modèles, et des modèles (ConvNeXtV2, ViT-B/16) dont le score ne dépend pas du contexte.
 C'est un apport original pour l'article.}
 
 % ------------------------------------------------------------------ 11
@@ -790,7 +801,7 @@ Résultats & ViT-B/16 full FT : F1 0,954 ; gain du transfert +0,038 & Répond au
 Grad-CAM & Focus route de 0,47 à 0,61 & Contrôle du biais, confiance dans les meilleurs modèles\\
 Validation croisée & Classement confirmé, ViT vs scratch $p$ = 0,003 & Robustesse statistique des conclusions\\
 Application & Streamlit 3 pages, ONNX, 16 tests & Démonstration et déploiement possible\\
-Route seule & AlexNet $-$0,036, scratch $-$0,025, ViT +0,004 de F1 ; photo réelle corrigée & Biais mesuré, modèle fondé sur la chaussée\\
+Route seule & AlexNet $-$0,036, scratch $-$0,025, ConvNeXtV2 +0,019 (meilleur, 0,962) ; photo réelle corrigée & Biais mesuré, modèles fondés sur la chaussée\\
 \bottomrule
 \end{longtable}
 
@@ -807,8 +818,8 @@ Route seule & AlexNet $-$0,036, scratch $-$0,025, ViT +0,004 de F1 ; photo réel
 
 \subsection{Travail restant}
 \begin{itemize}
-  \item Télécharger les 3 modèles « route seule » (\texttt{runs\_road/}) dans \texttt{models\_road/}, les tester sur les
-        photos réelles ; réentraîner ConvNeXtV2 et NFNet-F1 sur la route seule et calculer leur Grad-CAM.
+  \item Installer ConvNeXtV2 et NFNet-F1 « route seule » dans l'application (\texttt{models\_road/}) et refaire le test
+        des photos réelles avec les 5 modèles ; calculer le Grad-CAM des modèles « route seule ».
   \item Constituer un petit jeu de test de routes marocaines (20 à 30 photos par classe) pour mesurer la performance hors dataset.
   \item Générer les images d'exemple de l'application sur Colab (\texttt{python -m app.make\_examples}).
   \item Enregistrer l'environnement exact (\texttt{env/requirements-lock.txt}, \texttt{env/environment.md}).
