@@ -1,0 +1,29 @@
+\begin{longtable}{lp{1.7cm}p{10.4cm}}
+\toprule
+Commit & Date & Message\\
+\midrule\endhead
+\texttt{4caae08} & 26/11/2026 & Initial project structure: data split, EDA, Colab setup and planning\\
+\texttt{f4ebdd8} & 26/11/2026 & Colab notebook: download dataset with kagglehub (no API token setup)\\
+\texttt{d0c6ccb} & 26/11/2026 & Add data split, EDA results and training pipeline\\
+\texttt{51ee7ab} & 26/11/2026 & Créé à l'aide de Colab\\
+\texttt{53d60ad} & 26/11/2026 & Fix MLflow on Colab: use SQLite tracking, never block training\\
+\texttt{93b69a1} & 26/11/2026 & Colab training notebook: train the 3 strategies of a model in one session\\
+\texttt{5774b5f} & 27/11/2026 & Add model comparison (tables, ROC, cost figures) and Grad-CAM with road-focus ratio\\
+\texttt{6432038} & 27/11/2026 & Add first results: scratch CNN and AlexNet (3 strategies), ROC, confusion matrices, Grad-CAM\\
+\texttt{d6d3146} & 27/11/2026 & Require a GPU in the Colab training notebook, skip strategies already trained, ignore CPU runs in comparisons\\
+\texttt{70f62c8} & 27/11/2026 & Clearer message when the shared Drive folder has no shortcut in My Drive\\
+\texttt{b967e83} & 28/11/2026 & Average repeated runs (mean $\pm$ std) in the comparison; Grad-CAM uses the same runs\\
+\texttt{a27529d} & 28/11/2026 & Training notebook: MODEL='auto' picks the next untrained model; NFNet batch settings set automatically\\
+\texttt{3e44275} & 28/11/2026 & Results for 4 models (scratch CNN, AlexNet x3 runs, ConvNeXtV2, ViT-B/16): global table with mean $\pm$ std, ROC, confusion matrices, Grad-CAM\\
+\texttt{1bc2714} & 28/11/2026 & Final results for the 5 models (incl. NFNet-F1): global table, ROC, confusion matrices, cost figure, Grad-CAM\\
+\texttt{acf9c6c} & 28/11/2026 & Add stratified 5-fold cross-validation: folds, train.py --splits-dir/--extra-test, cv\_summary, Colab notebook 03\\
+\texttt{bb98b6f} & 28/11/2026 & README: training setup table, computing environment, checkpoints; record library/GPU versions in every run; env\_report script\\
+\texttt{117e398} & 28/11/2026 & Add 5-fold cross-validation results (scratch CNN, AlexNet PFT, ViT-B/16 FFT)\\
+\texttt{7b747d8} & 28/11/2026 & Add design and implementation plan for the Streamlit demo app\\
+\texttt{f7418dd} & 28/11/2026 & Add inference module for the demo app\\
+\texttt{9f79915} & 28/11/2026 & Add Streamlit demo app (diagnostic, model comparison, results)\\
+\texttt{d707044} & 28/11/2026 & Add ONNX export with PyTorch/ONNX Runtime check\\
+\texttt{c15fa38} & 28/11/2026 & Fix review findings: free Grad-CAM gradients, EXIF orientation, newest-run discovery, missing models\\
+\texttt{c22cdfc} & 28/11/2026 & Add result interpretation to the demo app (per prediction, model comparison, study findings)\\
+\bottomrule
+\end{longtable}

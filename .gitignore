@@ -36,3 +36,9 @@ mlartifacts/
 
 # --- Demo app checkpoints (downloaded from Drive) ---
 models/
+
+# LaTeX build files
+report/*.aux
+report/*.log
+report/*.toc
+report/*.out

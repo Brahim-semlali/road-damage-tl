@@ -1,0 +1,632 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{RGB}{31,78,121}
+\definecolor{boxbg}{RGB}{238,244,250}
+\titleformat{\section}{\Large\bfseries\color{accent}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries\color{accent}}{\thesubsection}{0.6em}{}
+\graphicspath{{../results/}{screens/}}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=4pt}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small Road Damage Classification via Transfer Learning}
+\rhead{\small Rapport d'avancement}
+\cfoot{\thepage}
+\renewcommand{\arraystretch}{1.15}
+
+% Encadré « Résultat / Intérêt » à la fin de chaque étape
+\newcommand{\bilan}[2]{%
+\par\medskip\noindent\colorbox{boxbg}{\parbox{\dimexpr\linewidth-2\fboxsep}{%
+\textbf{\color{accent}Résultat.} #1\par\smallskip
+\textbf{\color{accent}Intérêt.} #2}}\par\medskip}
+
+\begin{document}
+
+% ------------------------------------------------------------------ page de garde
+\begin{titlepage}
+\centering
+{\large Université Cadi Ayyad -- Faculté des Sciences Semlalia (FSSM)\par}
+{\large Master Ingénierie des Systèmes d'Information (ISI) -- S3\par}
+\vspace{3cm}
+{\color{accent}\rule{\linewidth}{1pt}\par\vspace{0.4cm}
+{\huge\bfseries Road Damage Classification\\[0.2cm] via Transfer Learning\par}
+\vspace{0.3cm}
+{\Large Rapport d'avancement du projet de Deep Learning\par}
+\vspace{0.3cm}\rule{\linewidth}{1pt}\par}
+\vspace{2cm}
+{\large Du lancement (26 novembre 2026) à l'état actuel (29 novembre 2026)\par}
+\vspace{2.5cm}
+\begin{tabular}{rl}
+\textbf{Encadrant :} & Pr. Mustapha AATILA\\
+\textbf{Équipe :} & Étudiant 1, Étudiant 2, Étudiant 3, Étudiant 4 \emph{(noms à compléter)}\\
+\textbf{Dépôt :} & \url{https://github.com/Brahim-semlali/road-damage-tl}\\
+\end{tabular}
+\vfill
+{\large Année universitaire 2026--2027\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ------------------------------------------------------------------ 1
+\section{Introduction et objectifs}
+
+L'entretien des routes est un enjeu de sécurité et de coût. L'inspection visuelle manuelle est lente,
+coûteuse et subjective. Ce projet étudie si l'\textbf{apprentissage par transfert} (\emph{transfer learning})
+permet de classer automatiquement l'état d'une route à partir d'une simple photo, avec peu d'images annotées.
+
+\paragraph{Objectifs fixés par le sujet.}
+\begin{itemize}
+  \item Comparer un CNN entraîné \emph{from scratch} avec quatre architectures pré-entraînées sur ImageNet :
+        \textbf{AlexNet, ConvNeXtV2, NFNet-F1 et ViT-Base/16}.
+  \item Comparer trois stratégies de transfert : \textbf{feature extraction}, \textbf{partial fine-tuning} et
+        \textbf{full fine-tuning}.
+  \item Évaluer avec accuracy, précision, rappel, F1, courbes ROC/AUC, nombre de paramètres, temps
+        d'entraînement et latence d'inférence ; valider par \textbf{validation croisée}.
+  \item Expliquer les décisions avec \textbf{Grad-CAM}.
+  \item Option : une application \textbf{Streamlit} et un export \textbf{ONNX}.
+\end{itemize}
+
+\paragraph{Contenu du rapport.} Chaque section correspond à une étape réalisée. Elle décrit ce qui a été fait,
+donne les résultats obtenus (tous issus des fichiers d'expériences du dépôt, aucun chiffre n'est inventé) et se
+termine par un encadré \emph{Résultat / Intérêt}. La section~\ref{sec:bilan} récapitule l'ensemble et liste
+le travail restant.
+
+% ------------------------------------------------------------------ 2
+\section{Organisation et environnement de travail}
+
+\subsection{Répartition des rôles}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+Membre & Responsabilités principales\\
+\midrule
+Étudiant 1 & Pipeline d'entraînement, ConvNeXtV2, stratégies de transfert, MLflow, coordination\\
+Étudiant 2 & Analyse exploratoire, nettoyage, prétraitement et augmentation, CNN from scratch, AlexNet\\
+Étudiant 3 & ViT-Base/16, NFNet-F1, mesures de coût de calcul, étude des hyperparamètres\\
+Étudiant 4 & Métriques, Grad-CAM, figures, analyse comparative, intégration de l'article\\
+\bottomrule
+\end{tabularx}
+\caption{Rôles de l'équipe (\texttt{docs/team\_and\_planning.md}).}
+\end{table}
+
+\subsection{Outils}
+\begin{itemize}
+  \item \textbf{GitHub} : code, fichiers de découpage des données, résultats et figures versionnés.
+  \item \textbf{Google Colab} avec un GPU \textbf{NVIDIA Tesla T4} (16 Go) : tous les entraînements.
+  \item \textbf{Google Drive} (\texttt{MyDrive/road-damage-tl/}) : archive du dataset, poids des modèles
+        (environ 5~Go pour les runs principaux et 3~Go pour la validation croisée) et suivi MLflow.
+  \item \textbf{PyTorch}, \textbf{timm}, \textbf{torchvision}, \textbf{Albumentations}, \textbf{pytorch-grad-cam},
+        \textbf{MLflow}, \textbf{Streamlit}, \textbf{ONNX Runtime}, \textbf{pytest}.
+\end{itemize}
+
+\subsection{Chronologie du projet}
+Le tableau~\ref{tab:chrono} reprend l'historique Git du dépôt, regroupé par étape.
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{llX}
+\toprule
+Date & Commits & Étape réalisée\\
+\midrule
+26/11 & \texttt{4caae08}--\texttt{d0c6ccb} & Structure du dépôt, téléchargement du dataset (kagglehub), nettoyage, découpage, EDA, pipeline d'entraînement\\
+26/11 & \texttt{53d60ad}, \texttt{93b69a1} & MLflow sur Colab (SQLite), notebook d'entraînement des 3 stratégies d'un modèle\\
+27/11 & \texttt{5774b5f}--\texttt{70f62c8} & Comparaison des modèles (tableaux, ROC, coût), Grad-CAM, premiers résultats (CNN scratch, AlexNet)\\
+28/11 & \texttt{b967e83}--\texttt{1bc2714} & Moyenne des runs répétés ($\pm$ écart-type), résultats finaux des 5 modèles\\
+28/11 & \texttt{acf9c6c}--\texttt{117e398} & Validation croisée stratifiée en 5 folds et ses résultats, environnement de calcul\\
+28/11 & \texttt{7b747d8}--\texttt{c22cdfc} & Application Streamlit, export ONNX, corrections de la relecture, interprétation des résultats\\
+\bottomrule
+\end{tabularx}
+\caption{Chronologie (historique complet en annexe~\ref{ann:git}).}
+\label{tab:chrono}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{github_repo.png}
+\caption{Page d'accueil du dépôt GitHub du projet.}
+\end{figure}
+
+\bilan{Une organisation en 4 rôles, un dépôt partagé et un environnement d'exécution commun (Colab T4 + Drive).}
+{Tous les membres travaillent sur le même code, les mêmes données et dans les mêmes conditions : les résultats
+sont comparables et reproductibles.}
+
+% ------------------------------------------------------------------ 3
+\section{Étape 1 -- Données : collecte, nettoyage et analyse exploratoire}
+
+\subsection{Source}
+Le dataset est \emph{Road Damage Classification and Assessment} (Kaggle). Il contient des photos de routes
+classées en 4 niveaux d'état : \texttt{good}, \texttt{satisfactory}, \texttt{poor} et \texttt{very\_poor}. Il
+est téléchargé automatiquement dans Colab avec \texttt{kagglehub} (notebook \texttt{00\_colab\_setup.ipynb}).
+
+\subsection{Nettoyage}
+Le script \texttt{src/data/make\_splits.py} lit chaque image, calcule son empreinte MD5 et vérifie qu'elle n'est
+pas corrompue. Sortie obtenue sur Colab :
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lr}
+\toprule
+Images trouvées & 2\,074\\
+Images corrompues supprimées & 0\\
+Conflits d'étiquette supprimés & 6 fichiers (3 images présentes dans plusieurs classes)\\
+Doublons exacts supprimés & 2\\
+\textbf{Images propres} & \textbf{2\,066}\\
+\bottomrule
+\end{tabular}
+\caption{Bilan du nettoyage.}
+\end{table}
+
+Les doublons sont retirés \textbf{avant} le découpage : sinon une même image pourrait se trouver à la fois dans
+l'ensemble d'entraînement et dans l'ensemble de test, ce qui gonflerait les scores (fuite de données).
+
+\subsection{Découpage stratifié}
+Découpage stratifié 70/15/15 avec la graine 42. Les fichiers \texttt{data/splits/*.csv} sont versionnés : chaque
+membre utilise exactement les mêmes images.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Classe & Train & Validation & Test & Total\\
+\midrule
+good & 592 & 126 & 127 & 845\\
+satisfactory & 358 & 77 & 77 & 512\\
+poor & 275 & 59 & 59 & 393\\
+very\_poor & 221 & 48 & 47 & 316\\
+\midrule
+\textbf{Total} & \textbf{1\,446} & \textbf{310} & \textbf{310} & \textbf{2\,066}\\
+\bottomrule
+\end{tabular}
+\caption{Répartition des images. Ratio de déséquilibre (plus grande / plus petite classe) : 2,67. Résolution
+d'origine médiane : 770$\times$600 px.}
+\end{table}
+
+\subsection{Analyse exploratoire (EDA)}
+\begin{figure}[H]\centering
+\includegraphics[width=0.49\linewidth]{eda/class_distribution.png}\hfill
+\includegraphics[width=0.49\linewidth]{eda/split_distribution.png}
+\caption{Distribution des classes (gauche) et répartition par ensemble (droite).}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.75\linewidth]{eda/image_sizes.png}
+\caption{Tailles des images d'origine.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{eda/samples.png}
+\caption{Exemples d'images par classe.}
+\end{figure}
+
+\paragraph{Constat important : biais de source.} Chaque classe provient d'une source d'images différente :
+\texttt{good} = images de caméra embarquée en 1929$\times$1430 ; \texttt{poor} et \texttt{satisfactory} = images
+de rue en 600$\times$600 ; \texttt{very\_poor} = photos web de tailles variées. Un modèle peut donc reconnaître
+la \emph{source} (taille, cadrage, ciel, bâtiments) plutôt que l'état de la chaussée. Ce biais est contrôlé plus
+loin avec Grad-CAM (section~\ref{sec:gradcam}) et avec l'analyse de la confusion \texttt{poor}/\texttt{satisfactory},
+les deux seules classes de même source.
+
+\bilan{2\,066 images propres en 4 classes, un découpage figé et versionné, des figures d'EDA, et un biais
+de source identifié dès le départ.}
+{Une base de données saine et identique pour toute l'équipe. Le biais détecté est un apport du projet :
+il oriente l'interprétation des scores et l'analyse d'explicabilité.}
+
+% ------------------------------------------------------------------ 4
+\section{Étape 2 -- Pipeline d'entraînement commun}
+
+Un seul script, \texttt{src/train.py}, entraîne tous les modèles avec toutes les stratégies. Les paramètres
+communs sont dans \texttt{configs/base.yaml} ; seuls le modèle et la stratégie changent d'un run à l'autre.
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+Paramètre & Valeur\\
+\midrule
+Entrée & 224$\times$224 RGB, normalisation ImageNet\\
+Augmentation (train) & redimensionnement à 255 + recadrage aléatoire 224, miroir horizontal, transformation
+affine (échelle 0,9--1,1, translation $\pm$5\,\%, rotation $\pm$10°), luminosité/contraste $\pm$0,2, teinte/saturation,
+flou gaussien\\
+Optimiseur & AdamW, weight decay 0,05\\
+Taux d'apprentissage & $10^{-3}$ pour la nouvelle tête (et tout le CNN scratch), $10^{-5}$ pour les couches
+pré-entraînées dégelées\\
+Planification & 2 epochs de warm-up puis décroissance cosinus\\
+Batch & 32 (NFNet-F1 : 16 $\times$ 2 pas d'accumulation = 32 effectif)\\
+Epochs & 30 maximum, early stopping sur la perte de validation (patience 7)\\
+Perte & entropie croisée pondérée par l'inverse des fréquences de classe + label smoothing 0,1\\
+Précision & mixte FP16 (AMP) sur GPU\\
+Graine & 42\\
+\bottomrule
+\end{tabularx}
+\caption{Conditions d'entraînement identiques pour tous les modèles.}
+\end{table}
+
+Chaque run enregistre sa configuration, ses courbes, sa matrice de confusion, ses métriques de test, le nombre
+de paramètres, le temps d'entraînement, la mémoire GPU maximale, la latence d'inférence, les prédictions de test
+et les versions des bibliothèques. Tout est aussi suivi dans \textbf{MLflow}. Le notebook
+\texttt{01\_train\_colab.ipynb} choisit automatiquement le prochain modèle non entraîné et saute les stratégies déjà
+faites, ce qui permet de reprendre après une coupure de Colab.
+
+\bilan{Un pipeline unique, configurable, traçable (MLflow) et reprenable sur Colab.}
+{Garantit l'exigence du sujet : tous les modèles sont entraînés dans les mêmes conditions. Les écarts mesurés
+viennent donc du modèle et de la stratégie, pas des réglages.}
+
+% ------------------------------------------------------------------ 5
+\section{Étape 3 -- Modèles et stratégies de transfert}
+
+\subsection{Modèles}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{lrX}
+\toprule
+Modèle & Paramètres & Description\\
+\midrule
+CNN scratch & 4,72 M & 5 blocs [Conv3$\times$3--BN--ReLU]$\times$2 + MaxPool (32$\to$512 canaux), pooling global, dropout, couche linéaire. Référence sans pré-entraînement.\\
+AlexNet & 57,02 M & CNN historique (2012), poids torchvision \texttt{IMAGENET1K\_V1}.\\
+ConvNeXtV2-Tiny & 27,87 M & CNN moderne, \texttt{convnextv2\_tiny.fcmae\_ft\_in22k\_in1k} (timm).\\
+NFNet-F1 & 129,57 M & CNN sans normalisation de batch, \texttt{dm\_nfnet\_f1.dm\_in1k}, entraîné en 224 px.\\
+ViT-Base/16 & 85,80 M & Transformer visuel, \texttt{vit\_base\_patch16\_224.augreg2\_in21k\_ft\_in1k}.\\
+\bottomrule
+\end{tabularx}
+\caption{Les cinq architectures : familles, tailles et époques différentes.}
+\end{table}
+
+\subsection{Stratégies}
+\begin{itemize}
+  \item \textbf{Feature extraction} : le réseau pré-entraîné est gelé, seule la nouvelle couche de classification
+        est entraînée.
+  \item \textbf{Partial fine-tuning} : on entraîne le dernier étage du réseau + la tête (AlexNet : conv4--conv5 +
+        classifieur ; ViT : 4 derniers blocs).
+  \item \textbf{Full fine-tuning} : tout le réseau est entraîné, avec un taux plus faible sur les couches
+        pré-entraînées.
+\end{itemize}
+
+\bilan{5 modèles $\times$ stratégies = \textbf{13 configurations}. AlexNet a été entraîné 3 fois par stratégie
+pour mesurer la variabilité d'un run à l'autre : \textbf{19 runs GPU} au total.}
+{La comparaison couvre à la fois l'architecture (CNN ancien, CNN moderne, Transformer) et la profondeur
+d'adaptation, ce qui répond aux deux questions du sujet.}
+
+% ------------------------------------------------------------------ 6
+\section{Étape 4 -- Entraînement et résultats sur le jeu de test}
+
+\subsection{Tableau global}
+Les métriques sont calculées sur les 310 images de test, avec le meilleur checkpoint (perte de validation
+minimale). Précision, rappel et F1 sont des moyennes \emph{macro} sur les 4 classes.
+
+\begin{table}[H]\centering\scriptsize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{llrrrrrrrrr}
+\toprule
+Modèle & Stratégie & Runs & Acc. & Préc. & Rappel & F1 & AUC & Param.\ (M) & Temps (min) & Latence (ms)\\
+\midrule
+CNN scratch & From scratch & 1 & 0,929 & 0,924 & 0,912 & 0,916 & 0,985 & 4,72 & 11,1 & 2,53\\
+\midrule
+AlexNet & Feature extr. & 3 & 0,947 & 0,949 & 0,933 & 0,937 $\pm$ 0,002 & 0,979 & 57,02 & 9,0 & 2,05\\
+AlexNet & Partial FT & 3 & 0,955 & 0,957 & 0,942 & 0,946 $\pm$ 0,004 & 0,983 & 57,02 & 11,1 & 2,11\\
+AlexNet & Full FT & 3 & 0,953 & 0,955 & 0,940 & 0,943 $\pm$ 0,006 & 0,987 & 57,02 & 10,0 & 2,07\\
+\midrule
+ConvNeXtV2-T & Feature extr. & 1 & 0,929 & 0,922 & 0,915 & 0,917 & 0,987 & 27,87 & 10,0 & 8,61\\
+ConvNeXtV2-T & Partial FT & 1 & 0,939 & 0,930 & 0,929 & 0,929 & 0,990 & 27,87 & 11,5 & 8,54\\
+ConvNeXtV2-T & Full FT & 1 & 0,952 & 0,946 & 0,941 & 0,943 & 0,995 & 27,87 & 12,1 & 12,30\\
+\midrule
+NFNet-F1 & Feature extr. & 1 & 0,939 & 0,934 & 0,924 & 0,927 & 0,987 & 129,57 & 14,5 & 42,87\\
+NFNet-F1 & Partial FT & 1 & 0,952 & 0,950 & 0,939 & 0,943 & 0,985 & 129,57 & 16,0 & 30,05\\
+NFNet-F1 & Full FT & 1 & 0,958 & 0,956 & 0,948 & 0,951 & 0,988 & 129,57 & 14,6 & 31,44\\
+\midrule
+ViT-B/16 & Feature extr. & 1 & 0,945 & 0,940 & 0,933 & 0,935 & 0,989 & 85,80 & 12,2 & 17,86\\
+ViT-B/16 & Partial FT & 1 & 0,952 & 0,950 & 0,939 & 0,943 & 0,989 & 85,80 & 9,1 & 14,59\\
+ViT-B/16 & Full FT & 1 & \textbf{0,961} & \textbf{0,963} & \textbf{0,950} & \textbf{0,954} & 0,992 & 85,80 & 12,6 & 15,47\\
+\bottomrule
+\end{tabular}
+\caption{Résultats globaux (\texttt{results/global\_results.md}). Latence mesurée sur GPU T4, batch de 1.
+Runs $>$ 1 : moyenne des runs, F1 = moyenne $\pm$ écart-type.}
+\label{tab:global}
+\end{table}
+
+\subsection{Courbes d'apprentissage}
+\begin{figure}[H]\centering
+\includegraphics[width=0.95\linewidth]{val_curves.png}
+\caption{Courbes de validation des configurations.}
+\end{figure}
+
+\subsection{Matrices de confusion et courbes ROC}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{confusion_best_per_model.png}
+\caption{Matrices de confusion de la meilleure stratégie de chaque modèle.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{roc_best_per_model.png}
+\caption{Courbes ROC (un contre tous) de la meilleure stratégie de chaque modèle.}
+\end{figure}
+
+Les courbes ROC de chacune des 13 configurations sont dans \texttt{results/roc/}.
+
+\subsection{Performance et coût de calcul}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{accuracy_vs_cost.png}
+\caption{F1 de test en fonction du nombre de paramètres entraînables (gauche) et du temps d'entraînement (droite).}
+\end{figure}
+
+\subsection{Analyse}
+\begin{itemize}
+  \item \textbf{Meilleur modèle} : ViT-B/16 en full fine-tuning, F1 macro = 0,954, accuracy = 0,961.
+  \item \textbf{Le transfert aide} : toutes les configurations pré-entraînées en fine-tuning dépassent le CNN
+        scratch (F1 0,916). Gain du meilleur modèle : +0,038. Seul ConvNeXtV2 en feature extraction (0,917) reste
+        au niveau du CNN scratch.
+  \item \textbf{Stratégie} : le full fine-tuning est le meilleur pour 3 des 4 modèles pré-entraînés (AlexNet :
+        partial fine-tuning). La feature extraction est la plus faible pour les 4. Les caractéristiques ImageNet
+        gelées ne suffisent donc pas : il faut adapter le réseau aux textures de chaussée.
+  \item \textbf{Les modèles pré-entraînés sont proches} : leurs meilleurs F1 ne diffèrent que de 0,011, alors que
+        l'écart-type d'un run à l'autre d'AlexNet atteint 0,006. Sur ce dataset, utiliser des poids pré-entraînés
+        compte plus que le choix de l'architecture.
+  \item \textbf{Coût} : AlexNet (partial FT) atteint F1 0,946 avec 2,1 ms par image, contre 15,5 ms pour ViT-B/16
+        (environ 7 fois plus lent) pour seulement 0,008 de F1 en plus. NFNet-F1, le plus gros modèle (129,6 M
+        paramètres, 31 ms), n'est pas le meilleur.
+  \item \textbf{Erreur principale} : 93 à 100\,\% des erreurs des 5 modèles retenus sont des confusions
+        \texttt{poor}$\leftrightarrow$\texttt{satisfactory} ; 17 à 25\,\% des routes \texttt{poor} sont prédites
+        \texttt{satisfactory}. Ce sont les deux classes de même source : c'est là que le modèle doit vraiment lire
+        la chaussée.
+\end{itemize}
+
+\bilan{13 configurations évaluées ; ViT-B/16 en full fine-tuning est le meilleur (F1 0,954) ; le transfert
+apporte +0,038 de F1 ; AlexNet offre le meilleur compromis précision/coût.}
+{Répond directement aux questions du sujet : quel modèle est le plus précis, le plus léger et quelle stratégie
+de transfert choisir.}
+
+% ------------------------------------------------------------------ 7
+\section{Étape 5 -- Explicabilité avec Grad-CAM}
+\label{sec:gradcam}
+
+Grad-CAM produit une carte de chaleur des régions qui ont le plus influencé la décision. Il a été appliqué aux
+5 architectures, y compris ViT (remise en forme des tokens en grille 14$\times$14). Pour mesurer le biais de
+source, nous avons défini le \textbf{ratio de focus route} : la part de la carte Grad-CAM située dans la moitié
+basse de l'image, là où se trouve généralement la chaussée.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{llrrr}
+\toprule
+Modèle & Stratégie & Toutes images & Correctes & Erreurs\\
+\midrule
+ViT-B/16 & Full FT & 0,612 & 0,608 & 0,720\\
+NFNet-F1 & Full FT & 0,609 & 0,612 & 0,536\\
+AlexNet & Partial FT & 0,540 & 0,552 & 0,284\\
+ConvNeXtV2-T & Full FT & 0,498 & 0,496 & 0,535\\
+CNN scratch & From scratch & 0,469 & 0,465 & 0,522\\
+\bottomrule
+\end{tabular}
+\caption{Ratio de focus route sur le jeu de test (\texttt{results/gradcam/road\_focus\_summary.csv}).}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{gradcam/vit_b16__full_finetune/correct.png}
+\caption{Grad-CAM de ViT-B/16 (full FT) sur des images bien classées.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{gradcam/vit_b16__full_finetune/errors.png}
+\caption{Grad-CAM de ViT-B/16 (full FT) sur des images mal classées.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{gradcam/scratch_cnn__from_scratch/correct.png}
+\caption{Grad-CAM du CNN scratch sur des images bien classées.}
+\end{figure}
+
+Les figures des autres modèles sont dans \texttt{results/gradcam/}.
+
+\paragraph{Interprétation.} ViT-B/16 et NFNet-F1, les deux meilleurs modèles, regardent le plus la chaussée
+(environ 0,61). Le CNN scratch et ConvNeXtV2 restent sous 0,5 : ils regardent autant le haut de l'image (ciel,
+bâtiments, végétation) que la route, signe qu'ils peuvent exploiter le biais de source. Pour AlexNet, les erreurs
+ont un focus très bas (0,284) : il se trompe quand il regarde hors de la route. Le ratio reste un indicateur
+approché, car la route ne remplit pas toujours la moitié basse de l'image.
+
+\bilan{Des cartes Grad-CAM pour les 5 architectures et un indicateur chiffré, le ratio de focus route.}
+{Vérifie si les bons scores viennent de la chaussée ou du biais du dataset. Les meilleurs modèles sont aussi
+ceux qui regardent le plus la route, ce qui renforce la confiance dans leurs résultats.}
+
+% ------------------------------------------------------------------ 8
+\section{Étape 6 -- Validation croisée stratifiée en 5 folds}
+
+\paragraph{Protocole.} Entraîner les 13 configurations sur 5 folds dépasse nos ressources GPU. Nous avons donc
+gardé le split fixe pour la comparaison complète, et appliqué une validation croisée stratifiée en 5 folds au
+\textbf{CNN scratch} (référence) et aux meilleures configurations (\textbf{AlexNet partial FT}, \textbf{ViT-B/16 full FT}).
+Les folds portent sur l'ensemble train+validation (1\,756 images) : chaque modèle est entraîné sur 4 folds (dont
+15\,\% gardés pour l'early stopping) et évalué sur le fold restant. Chaque modèle de fold est aussi évalué sur le
+même jeu de test fixe (310 images). Le notebook \texttt{03\_cross\_validation\_colab.ipynb} est reprenable et peut
+tourner sur plusieurs comptes en même temps.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Configuration & Accuracy CV & F1 CV & AUC CV & F1 test fixe\\
+\midrule
+CNN scratch & 0,964 $\pm$ 0,009 & 0,957 $\pm$ 0,010 & 0,994 $\pm$ 0,003 & 0,932 $\pm$ 0,006\\
+AlexNet / Partial FT & 0,968 $\pm$ 0,009 & 0,963 $\pm$ 0,010 & 0,993 $\pm$ 0,003 & 0,942 $\pm$ 0,004\\
+ViT-B/16 / Full FT & \textbf{0,976 $\pm$ 0,006} & \textbf{0,972 $\pm$ 0,007} & 0,994 $\pm$ 0,003 & \textbf{0,947 $\pm$ 0,009}\\
+\bottomrule
+\end{tabular}
+\caption{Validation croisée : moyenne $\pm$ écart-type sur les 5 folds (\texttt{results/cv/cv\_results.md}).}
+\end{table}
+
+\begin{table}[H]\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Comparaison (A -- B) & $\Delta$F1 moyen & t-test apparié $p$ & Wilcoxon $p$\\
+\midrule
+ViT-B/16 -- CNN scratch & +0,015 & \textbf{0,003} & 0,062\\
+AlexNet -- CNN scratch & +0,006 & 0,474 & 0,625\\
+ViT-B/16 -- AlexNet & +0,009 & 0,276 & 0,438\\
+\bottomrule
+\end{tabular}
+\caption{Comparaisons appariées sur les mêmes folds (\texttt{results/cv/cv\_pairwise.md}). Avec 5 folds, la plus petite
+valeur $p$ possible du test de Wilcoxon bilatéral est 0,0625.}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.8\linewidth]{cv/cv_f1_per_fold.png}
+\caption{F1 macro de chaque configuration sur chaque fold.}
+\end{figure}
+
+\paragraph{Interprétation.}
+\begin{itemize}
+  \item Le classement du split fixe est confirmé : ViT-B/16 $>$ AlexNet $>$ CNN scratch, sur les folds et sur le test fixe.
+  \item Seul l'écart ViT-B/16 -- CNN scratch est significatif au t-test apparié ($p$ = 0,003). Les autres écarts
+        ne sont pas détectables avec 5 folds : cela signifie « pas de différence mesurable », pas « modèles égaux ».
+  \item Les scores sur les folds sont 2 à 3 points plus élevés que sur le test fixe pour toutes les configurations :
+        le test fixe semble plus difficile. Les comparaisons se font donc toujours sur le même ensemble.
+\end{itemize}
+
+\bilan{Le classement est stable sur 5 découpages différents, avec un gain significatif de ViT-B/16 sur le CNN scratch.}
+{Montre que les conclusions ne dépendent pas d'un découpage chanceux. Les tests statistiques indiquent quelles
+différences sont réelles et lesquelles restent dans le bruit.}
+
+% ------------------------------------------------------------------ 9
+\section{Étape 7 -- Application de démonstration Streamlit et export ONNX}
+
+\subsection{Conception}
+L'application (\texttt{app/streamlit\_app.py}) fonctionne en local, sur CPU et sans connexion. Elle charge les
+5 meilleurs runs téléchargés depuis Drive dans \texttt{models/}. Elle réutilise le prétraitement et les couches
+Grad-CAM de \texttt{src/} : elle voit les images exactement comme l'évaluation. Elle comporte trois pages :
+\begin{itemize}
+  \item \textbf{Diagnostic} : une photo, un modèle ; classe prédite, probabilités, Grad-CAM, temps d'inférence et
+        interprétation.
+  \item \textbf{Compare models} : la même photo passée dans les 5 modèles, avec accord entre modèles.
+  \item \textbf{Results} : interprétation globale, tableau, validation croisée, courbes, Grad-CAM et biais
+        (fonctionne même sans les modèles).
+\end{itemize}
+
+L'\textbf{interprétation} est générée par \texttt{app/interpret.py} à partir des sorties des modèles et des fichiers
+de \texttt{results/} : niveau de confiance (élevé $\geq$ 80\,\%, moyen $\geq$ 60\,\%, faible sinon), deuxième classe
+possible si la décision est hésitante, et avertissement quand le focus route est inférieur à 50\,\%.
+
+Les images utilisées pour les captures ci-dessous sont des vignettes d'images du dataset (figure d'EDA).
+Les temps d'inférence affichés sont mesurés sur le processeur du PC et ne sont pas comparables à la latence GPU
+du tableau~\ref{tab:global}.
+
+\subsection{Captures d'écran}
+\begin{figure}[H]\centering
+\fbox{\includegraphics[width=0.92\linewidth]{app_diagnostic_poor.png}}
+\caption{Page \emph{Diagnostic} : route \texttt{poor} classée par ViT-B/16, avec Grad-CAM et interprétation.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\fbox{\includegraphics[width=0.92\linewidth]{app_diagnostic_very_poor.png}}
+\caption{Page \emph{Diagnostic} : route \texttt{very\_poor}.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\fbox{\includegraphics[width=0.92\linewidth,height=0.8\textheight,keepaspectratio]{app_compare.png}}
+\caption{Page \emph{Compare models} : la même photo dans les 5 modèles.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\fbox{\includegraphics[width=0.92\linewidth]{app_results_0_interpretation.png}}
+\caption{Page \emph{Results}, onglet \emph{Interpretation} : conclusions calculées depuis les fichiers de résultats.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\fbox{\includegraphics[width=0.92\linewidth,height=0.8\textheight,keepaspectratio]{app_results_1_global.png}}
+\caption{Onglet \emph{Global table}.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\fbox{\includegraphics[width=0.92\linewidth,height=0.8\textheight,keepaspectratio]{app_results_2_crossvalidation.png}}
+\caption{Onglet \emph{Cross-validation}.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\fbox{\includegraphics[width=0.92\linewidth,height=0.8\textheight,keepaspectratio]{app_results_3_curves.png}}
+\caption{Onglet \emph{Curves}.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\fbox{\includegraphics[width=0.92\linewidth,height=0.8\textheight,keepaspectratio]{app_results_4_gradcam.png}}
+\caption{Onglet \emph{Grad-CAM \& bias}.}
+\end{figure}
+
+\subsection{Export ONNX}
+\texttt{src/export\_onnx.py} exporte un modèle au format ONNX (entrée \texttt{image}, sortie \texttt{logits}, batch
+dynamique) et compare la sortie d'ONNX Runtime à celle de PyTorch. Pour les 5 modèles, l'écart maximal sur les
+probabilités est de $5{,}7\times10^{-7}$. Le fichier NFNet-F1 pèse 862 Mo.
+
+\subsection{Qualité du code}
+\begin{itemize}
+  \item 16 tests automatiques (\texttt{pytest}) : chargement des runs, prédiction, orientation EXIF, export ONNX,
+        interprétation. Tous réussis.
+  \item Une relecture indépendante du code a relevé 4 problèmes importants, tous corrigés avec un test :
+        mémoire occupée par les gradients de Grad-CAM (environ 1,2 Go), photos de téléphone pivotées (EXIF),
+        mauvais run choisi quand deux stratégies coexistent, plantage si \texttt{predictions.npz} manque.
+\end{itemize}
+
+\bilan{Une application à 3 pages qui classe une photo, l'explique et la compare entre modèles ; un export ONNX
+vérifié ; 16 tests réussis.}
+{Rend le travail démontrable en réunion et en soutenance, et prépare un déploiement possible (ONNX). L'interprétation
+automatique rend les résultats lisibles par un non-spécialiste et rappelle les limites du dataset.}
+
+% ------------------------------------------------------------------ 10
+\section{Bilan, limites et travail restant}
+\label{sec:bilan}
+
+\subsection{Récapitulatif des étapes}
+\begin{longtable}{p{3cm}p{6cm}p{6cm}}
+\toprule
+Étape & Résultat & Intérêt\\
+\midrule\endhead
+Données & 2\,066 images propres, split 70/15/15 figé, biais de source identifié & Base saine et commune, pas de fuite de données\\
+Pipeline & Script unique, conditions identiques, MLflow & Comparaison équitable et traçable\\
+Modèles & 13 configurations, 19 runs GPU & Couvre architecture et profondeur de transfert\\
+Résultats & ViT-B/16 full FT : F1 0,954 ; gain du transfert +0,038 & Répond aux questions du sujet\\
+Grad-CAM & Focus route de 0,47 à 0,61 & Contrôle du biais, confiance dans les meilleurs modèles\\
+Validation croisée & Classement confirmé, ViT vs scratch $p$ = 0,003 & Robustesse statistique des conclusions\\
+Application & Streamlit 3 pages, ONNX, 16 tests & Démonstration et déploiement possible\\
+\bottomrule
+\end{longtable}
+
+\subsection{Limites}
+\begin{itemize}
+  \item \textbf{Biais de source} : chaque classe vient d'une source différente ; une partie de la précision peut
+        venir de ces indices. Les scores valent pour ce dataset, pas pour n'importe quelle photo de route.
+  \item \textbf{Un seul run} pour ConvNeXtV2, NFNet-F1 et ViT-B/16 (3 pour AlexNet) : les écarts inférieurs à environ
+        0,006 de F1 ne sont pas interprétables.
+  \item \textbf{NFNet-F1} est entraîné en 224 px au lieu de sa résolution native, pour respecter les conditions
+        communes et les limites du GPU.
+  \item \textbf{Validation croisée} limitée à 3 configurations et 5 folds : faible puissance statistique.
+\end{itemize}
+
+\subsection{Travail restant}
+\begin{itemize}
+  \item Générer les images d'exemple de l'application sur Colab (\texttt{python -m app.make\_examples}).
+  \item Enregistrer l'environnement exact (\texttt{env/requirements-lock.txt}, \texttt{env/environment.md}).
+  \item Compléter les noms de l'équipe et le tableau des contributions ; inviter tous les membres sur GitHub.
+  \item Rédiger l'article scientifique en anglais (plan dans \texttt{paper/outline.md}) et vérifier les références.
+\end{itemize}
+
+\appendix
+\section{Reproduire les résultats}
+{\footnotesize\begin{verbatim}
+python -m src.data.make_splits --raw data/raw
+python -m src.data.eda --raw data/raw
+python -m src.train --model vit_b16 --strategy full_finetune --data-root data/raw --out runs
+python -m src.compare --runs runs --out results
+python -m src.explain.gradcam --run runs/<run> --data-root data/raw
+python -m src.cv_summary --runs runs_cv --out results/cv
+streamlit run app/streamlit_app.py
+python -m src.export_onnx --run models/*
+\end{verbatim}}
+
+\section{Historique Git complet}
+\label{ann:git}
+\input{git_log.tex}
+
+\end{document}
