@@ -191,7 +191,8 @@ elif page == "Compare models":
             c2.image(inp, caption="What the models see (road only)", width="stretch")
         if ROAD_NOTE:
             st.caption(ROAD_NOTE)
-        table = pd.read_csv(RESULTS / "global_results.csv") if (RESULTS / "global_results.csv").exists() else None
+        gcsv = RESULTS / ("road" if road_mode and road_runs else "") / "global_results.csv"   # scores of the models in use
+        table = pd.read_csv(gcsv) if gcsv.exists() else None
         summary = st.container()
         cols = st.columns(len(runs))
         preds = {}

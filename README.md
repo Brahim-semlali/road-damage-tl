@@ -193,6 +193,27 @@ extract them into `models/` (each with `config.json`, `best.pt`, `predictions.np
 Example images: `python -m app.make_examples --data-root <raw images>` (run where the dataset is).
 ONNX export (checked against PyTorch, max softmax difference < 1e-6 for the 5 models): `python -m src.export_onnx --run models/*` writes `exports/<model>.onnx` (git-ignored).
 
+## Road-only input (removing the image-source bias)
+
+Each class comes from a different image source, so a model can classify the sky or the framing instead of the
+road. Example: on a photo of a damaged highway with a large sky, ViT-B/16 and AlexNet predicted *Good*
+(Grad-CAM on the sky); restricted to the road, the 5 models predict *Very poor* (85–95 %).
+
+[`src/data/road_mask.py`](src/data/road_mask.py) keeps only the road region: SegFormer-B0 (Cityscapes) finds the
+road pixels, their filled convex hull is kept (potholes inside the road stay visible), the rest is gray and the
+image is cropped; when less than 10 % road is found (close-ups) the bottom half is kept.
+
+```bash
+python -m src.data.make_road_images --raw data/raw --out data/road      # once (GPU recommended)
+python -m src.train --model vit_b16 --strategy full_finetune --data-root data/road --out runs_road --tag road
+python -m src.compare --runs runs_road --out results/road
+python -m src.road_summary                                             # results/road/full_vs_road.md
+```
+
+On Colab: [`notebooks/04_road_only_colab.ipynb`](notebooks/04_road_only_colab.ipynb). In the demo app the
+**Road only** option (on by default) shows what the models see; it uses the road-trained runs placed in
+`models_road/`, or the full-image models applied to the road region if there are none.
+
 ## Training setup (identical for all models)
 
 All runs use [`configs/base.yaml`](configs/base.yaml); only the model and the strategy change.
