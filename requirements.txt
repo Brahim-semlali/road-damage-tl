@@ -25,3 +25,6 @@ tqdm>=4.66
 streamlit>=1.50
 onnx
 onnxruntime
+
+# Road-only input (road segmentation)
+transformers>=4.40
