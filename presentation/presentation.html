@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Road Damage Classification — Avancement du projet</title>
+<style>
+  :root{
+    --bg:#0f1724; --panel:#162236; --panel2:#1c2b44; --ink:#e8eef7; --muted:#9fb0c8;
+    --accent:#4cc3ff; --accent2:#ffb547; --good:#3ecf8e; --sat:#9bd34a; --poor:#ffb547; --vpoor:#ff5d5d;
+    --line:#2a3b57;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+  .deck{position:relative;width:100vw;height:100vh}
+  .slide{position:absolute;inset:0;padding:5.5vh 6vw 9vh;display:flex;flex-direction:column;
+         opacity:0;transform:translateX(6vw);transition:opacity .6s ease,transform .6s ease;pointer-events:none}
+  .slide.active{opacity:1;transform:none;pointer-events:auto}
+  .slide.past{transform:translateX(-6vw)}
+  h1{font-size:clamp(28px,4.6vw,64px);line-height:1.1;font-weight:800}
+  h2{font-size:clamp(22px,2.9vw,42px);font-weight:750;margin-bottom:2.2vh;display:flex;align-items:center;gap:.6em}
+  h2 .num{font-size:.55em;background:var(--accent);color:#04121f;border-radius:999px;padding:.15em .7em;font-weight:800}
+  h3{font-size:clamp(16px,1.6vw,24px);font-weight:700;margin-bottom:.8vh}
+  p,li,td,th{font-size:clamp(14px,1.35vw,21px);line-height:1.45}
+  .muted{color:var(--muted)}
+  .accent{color:var(--accent)} .gold{color:var(--accent2)} .red{color:var(--vpoor)} .green{color:var(--good)}
+  b,strong{color:#fff}
+  ul{list-style:none} ul li{padding-left:1.3em;position:relative;margin:.45em 0}
+  ul li::before{content:"";position:absolute;left:0;top:.62em;width:.5em;height:.5em;border-radius:2px;background:var(--accent)}
+  .grid{display:grid;gap:2vw;flex:1;min-height:0}
+  .g2{grid-template-columns:1fr 1fr} .g3{grid-template-columns:repeat(3,1fr)} .g5{grid-template-columns:repeat(5,1fr)}
+  .g4{grid-template-columns:repeat(4,1fr)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:2vh 1.4vw}
+  .card.hl{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .big{font-size:clamp(30px,4vw,60px);font-weight:800;line-height:1}
+  .pill{display:inline-block;border-radius:999px;padding:.15em .75em;font-weight:700;font-size:.9em}
+  .c-good{background:rgba(62,207,142,.16);color:var(--good)} .c-sat{background:rgba(155,211,74,.16);color:var(--sat)}
+  .c-poor{background:rgba(255,181,71,.16);color:var(--poor)} .c-vpoor{background:rgba(255,93,93,.16);color:var(--vpoor)}
+  img.fig{max-width:100%;max-height:100%;object-fit:contain;border-radius:10px;background:#fff}
+  .imgbox{display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden}
+  .imgbox img{max-height:100%}
+  .quote{border-left:4px solid var(--accent);background:var(--panel2);padding:1.4vh 1.4vw;border-radius:0 10px 10px 0;margin-top:auto}
+  table{border-collapse:collapse;width:100%}
+  th,td{padding:.45em .7em;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--muted);font-weight:600}
+  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+  .neg{color:var(--vpoor);font-weight:700} .pos{color:var(--good);font-weight:700}
+
+  /* fragments: appear one by one */
+  .f{opacity:0;transform:translateY(14px);transition:opacity .5s ease,transform .5s ease}
+  .f.on{opacity:1;transform:none}
+
+  /* bar charts */
+  .bars{display:flex;flex-direction:column;gap:1.3vh}
+  .bar{display:grid;grid-template-columns:11vw 1fr 5vw;align-items:center;gap:1vw}
+  .bar .lbl{font-size:clamp(13px,1.2vw,19px);text-align:right;color:var(--muted)}
+  .bar .track{height:3.2vh;background:#0b121d;border-radius:6px;overflow:hidden;position:relative}
+  .bar .fill{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#2b7fff,var(--accent));transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+  .bar .fill.alt{background:linear-gradient(90deg,#c97a00,var(--accent2))}
+  .bar .val{font-weight:800;font-variant-numeric:tabular-nums;font-size:clamp(13px,1.25vw,20px)}
+  .dual .track{height:2.2vh;margin:.2vh 0}
+  .legend{display:flex;gap:2vw;margin-top:1vh;color:var(--muted);font-size:clamp(12px,1.1vw,17px)}
+  .legend span::before{content:"";display:inline-block;width:1em;height:.7em;border-radius:3px;margin-right:.4em;vertical-align:middle}
+  .legend .l1::before{background:var(--accent)} .legend .l2::before{background:var(--accent2)}
+
+  /* pipeline */
+  .pipe{display:flex;align-items:stretch;gap:.8vw;flex-wrap:nowrap}
+  .pipe .step{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1.6vh 1vw;text-align:center;
+              opacity:.15;transition:opacity .5s, border-color .5s, transform .5s}
+  .pipe .step.on{opacity:1;border-color:var(--accent);transform:translateY(-4px)}
+  .pipe .arrow{align-self:center;color:var(--accent);font-size:2vw;opacity:.15;transition:opacity .5s}
+  .pipe .arrow.on{opacity:1}
+  .pipe .ico{font-size:clamp(22px,2.4vw,38px);display:block;margin-bottom:.6vh}
+  .pipe .t{font-weight:700;font-size:clamp(13px,1.2vw,19px)} .pipe .d{color:var(--muted);font-size:clamp(11px,1vw,16px)}
+
+  /* layers diagram for strategies */
+  .net{display:flex;gap:.4vw;margin:1.2vh 0}
+  .net i{flex:1;height:6vh;border-radius:6px;background:#2a3b57;transition:background .6s}
+  .net i.train{background:var(--accent2);box-shadow:0 0 12px rgba(255,181,71,.5)}
+  .net i.head{flex:.6}
+
+  /* counter */
+  .count{font-variant-numeric:tabular-nums}
+
+  /* footer */
+  .footer{position:fixed;left:0;right:0;bottom:0;height:6vh;display:flex;align-items:center;justify-content:space-between;
+          padding:0 3vw;color:var(--muted);font-size:clamp(11px,1vw,15px);z-index:5}
+  .progress{position:fixed;left:0;bottom:0;height:4px;background:var(--accent);transition:width .5s;z-index:6}
+  .nav button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:.3em .8em;cursor:pointer;font-size:inherit;margin-left:.4em}
+  .hint{opacity:.7}
+
+  /* title slide */
+  .title-wrap{margin:auto 0;max-width:80vw}
+  .title-wrap .kicker{color:var(--accent);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:clamp(12px,1.2vw,18px);margin-bottom:2vh}
+  .road{position:absolute;left:0;right:0;bottom:12vh;height:4px;background:repeating-linear-gradient(90deg,var(--accent2) 0 40px,transparent 40px 80px);animation:drive 1.2s linear infinite;opacity:.6}
+  @keyframes drive{from{background-position:0 0}to{background-position:-80px 0}}
+  .glow{animation:glow 2.4s ease-in-out infinite alternate}
+  @keyframes glow{from{text-shadow:0 0 0 rgba(76,195,255,0)}to{text-shadow:0 0 24px rgba(76,195,255,.55)}}
+  .stamp{display:inline-block;border:2px solid var(--vpoor);color:var(--vpoor);padding:.1em .5em;border-radius:8px;font-weight:800;transform:rotate(-4deg)}
+  .ok{display:inline-block;border:2px solid var(--good);color:var(--good);padding:.1em .5em;border-radius:8px;font-weight:800;transform:rotate(-3deg)}
+  .center{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
+  @media print{.slide{position:relative;opacity:1;transform:none;page-break-after:always;height:100vh}.f{opacity:1;transform:none}.footer,.progress{display:none}}
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+<!-- 1. Titre -->
+<section class="slide">
+  <div class="title-wrap">
+    <div class="kicker">Master ISI S3 · FSSM · Deep Learning</div>
+    <h1 class="glow">Road Damage Classification<br>via Transfer Learning</h1>
+    <p class="muted" style="margin-top:2.5vh;font-size:clamp(16px,1.7vw,26px)">Avancement du projet — du lancement à aujourd'hui</p>
+    <p style="margin-top:5vh" class="muted">Encadrant : <b>Pr. Mustapha AATILA</b> &nbsp;·&nbsp; 30 novembre 2026</p>
+    <p class="muted">github.com/Brahim-semlali/road-damage-tl</p>
+  </div>
+  <div class="road"></div>
+</section>
+
+<!-- 2. Plan -->
+<section class="slide">
+  <h2>Plan</h2>
+  <div class="grid g2" style="align-content:start">
+    <ul>
+      <li class="f"><b>1.</b> Objectif du projet</li>
+      <li class="f"><b>2.</b> Les données</li>
+      <li class="f"><b>3.</b> La méthode</li>
+      <li class="f"><b>4.</b> Les résultats</li>
+    </ul>
+    <ul>
+      <li class="f"><b>5.</b> Le biais du dataset et sa correction</li>
+      <li class="f"><b>6.</b> L'application de démonstration</li>
+      <li class="f"><b>7.</b> Problèmes rencontrés</li>
+      <li class="f"><b>8.</b> Bilan et suite</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 3. Transfer learning -->
+<section class="slide">
+  <h2><span class="num">1</span>Le transfer learning</h2>
+  <p class="f" style="font-size:clamp(16px,1.6vw,24px)">Réutiliser un modèle <b>déjà entraîné</b> sur un grand problème pour l'<b>adapter</b> à un autre problème similaire.</p>
+  <div class="pipe" style="margin-top:4vh" data-pipe>
+    <div class="step"><span class="ico">🖼️</span><div class="t">ImageNet</div><div class="d">1,2 million d'images,<br>1 000 classes</div></div>
+    <div class="arrow">➜</div>
+    <div class="step"><span class="ico">🧠</span><div class="t">Modèle pré-entraîné</div><div class="d">sait déjà « voir » :<br>bords, textures, formes</div></div>
+    <div class="arrow">➜</div>
+    <div class="step"><span class="ico">🛣️</span><div class="t">Adaptation aux routes</div><div class="d">avec seulement<br>1 446 images</div></div>
+    <div class="arrow">➜</div>
+    <div class="step"><span class="ico">✅</span><div class="t">Classification</div><div class="d">Good · Satisfactory<br>Poor · Very poor</div></div>
+  </div>
+  <div class="quote f" style="margin-top:auto">Pourquoi ? Un réseau entraîné <b>de zéro</b> demande beaucoup d'images annotées… et nous n'en avons qu'environ <b>2 000</b>.</div>
+</section>
+
+<!-- 4. Objectif -->
+<section class="slide">
+  <h2><span class="num">1</span>Objectif du projet</h2>
+  <div class="card hl f" style="margin-bottom:2.5vh"><p style="font-size:clamp(16px,1.7vw,26px)"><b>Classer automatiquement l'état d'une route à partir d'une photo</b>, en vérifiant si le transfer learning permet d'y arriver avec peu d'images annotées.</p></div>
+  <div class="grid g2" style="align-content:start">
+    <div>
+      <h3 class="f">Les questions du sujet</h3>
+      <ul>
+        <li class="f">Le transfer learning <b>aide-t-il</b> ?</li>
+        <li class="f">Quelle <b>architecture</b> est la meilleure ?</li>
+        <li class="f">Jusqu'où faut-il <b>réentraîner</b> le modèle ?</li>
+        <li class="f">Quel compromis <b>précision / coût</b> ?</li>
+        <li class="f">Peut-on faire <b>confiance</b> aux décisions ? (Grad-CAM)</li>
+      </ul>
+    </div>
+    <div>
+      <h3 class="f">Les 4 classes</h3>
+      <p class="f" style="margin:.5em 0"><span class="pill c-good">Good</span> <span class="pill c-sat">Satisfactory</span> <span class="pill c-poor">Poor</span> <span class="pill c-vpoor">Very poor</span></p>
+      <h3 class="f" style="margin-top:2vh">Livrables</h3>
+      <ul>
+        <li class="f">Comparaison de <b>13 configurations</b></li>
+        <li class="f">Article scientifique (anglais)</li>
+        <li class="f">Application Streamlit + export ONNX</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Données : nettoyage -->
+<section class="slide">
+  <h2><span class="num">2</span>Les données : nettoyage</h2>
+  <p class="f">Dataset Kaggle <b>« Road Damage Classification and Assessment »</b> — photos de routes classées en 4 niveaux d'état.</p>
+  <div class="grid g4" style="margin-top:3vh;align-content:start">
+    <div class="card f center"><div class="big count" data-count="2074">0</div><p class="muted">images trouvées</p></div>
+    <div class="card f center"><div class="big red">− 6</div><p class="muted">fichiers dans plusieurs classes<br>(3 images)</p></div>
+    <div class="card f center"><div class="big red">− 2</div><p class="muted">doublons exacts</p></div>
+    <div class="card hl f center"><div class="big green count" data-count="2066">0</div><p class="muted">images propres</p></div>
+  </div>
+  <div class="quote f">Doublons supprimés <b>avant</b> le découpage : une même image ne peut pas être à la fois dans l'entraînement et dans le test (pas de <b>fuite de données</b>).</div>
+</section>
+
+<!-- 6. Découpage -->
+<section class="slide">
+  <h2><span class="num">2</span>Les données : découpage 70 / 15 / 15</h2>
+  <div class="grid g2">
+    <div class="f">
+      <table>
+        <tr><th>Classe</th><th class="n">Train</th><th class="n">Val</th><th class="n">Test</th><th class="n">Total</th></tr>
+        <tr><td><span class="pill c-good">Good</span></td><td class="n">592</td><td class="n">126</td><td class="n">127</td><td class="n"><b>845</b></td></tr>
+        <tr><td><span class="pill c-sat">Satisfactory</span></td><td class="n">358</td><td class="n">77</td><td class="n">77</td><td class="n"><b>512</b></td></tr>
+        <tr><td><span class="pill c-poor">Poor</span></td><td class="n">275</td><td class="n">59</td><td class="n">59</td><td class="n"><b>393</b></td></tr>
+        <tr><td><span class="pill c-vpoor">Very poor</span></td><td class="n">221</td><td class="n">48</td><td class="n">47</td><td class="n"><b>316</b></td></tr>
+        <tr><td><b>Total</b></td><td class="n"><b>1 446</b></td><td class="n"><b>310</b></td><td class="n"><b>310</b></td><td class="n"><b>2 066</b></td></tr>
+      </table>
+      <p class="muted" style="margin-top:1.5vh">Stratifié · graine 42 · versionné sur GitHub : toute l'équipe utilise les mêmes images.</p>
+    </div>
+    <div>
+      <h3 class="f">Classes déséquilibrées (× 2,7)</h3>
+      <div class="bars f" data-bars>
+        <div class="bar"><span class="lbl">Good</span><div class="track"><div class="fill" data-w="100" style="background:var(--good)"></div></div><span class="val">845</span></div>
+        <div class="bar"><span class="lbl">Satisfactory</span><div class="track"><div class="fill" data-w="60.6" style="background:var(--sat)"></div></div><span class="val">512</span></div>
+        <div class="bar"><span class="lbl">Poor</span><div class="track"><div class="fill" data-w="46.5" style="background:var(--poor)"></div></div><span class="val">393</span></div>
+        <div class="bar"><span class="lbl">Very poor</span><div class="track"><div class="fill" data-w="37.4" style="background:var(--vpoor)"></div></div><span class="val">316</span></div>
+      </div>
+      <p class="f" style="margin-top:2vh">→ perte <b>pondérée</b> par classe et métrique <b>F1 macro</b> (même poids pour chaque classe).</p>
+    </div>
+  </div>
+</section>
+
+<!-- 7. Biais -->
+<section class="slide">
+  <h2><span class="num">2</span>Constat clé : un biais de source</h2>
+  <div class="grid g2">
+    <div>
+      <table class="f">
+        <tr><th>Classe</th><th>Source</th><th>Taille</th></tr>
+        <tr><td><span class="pill c-good">Good</span></td><td>caméra embarquée, beaucoup de ciel</td><td>1929×1430</td></tr>
+        <tr><td><span class="pill c-sat">Satisfactory</span> <span class="pill c-poor">Poor</span></td><td>rues japonaises</td><td>600×600</td></tr>
+        <tr><td><span class="pill c-vpoor">Very poor</span></td><td>photos web, gros plans</td><td>variée</td></tr>
+      </table>
+      <div class="quote f" style="margin-top:3vh">Le modèle peut <b class="red">tricher</b> : prédire l'état de la route d'après la <b>taille</b>, la <b>source</b> ou <b>le ciel</b>… au lieu de regarder la chaussée.</div>
+      <p class="f muted" style="margin-top:2vh">Nous ne l'avons pas ajouté : il était dans le dataset. Nous l'avons <b>détecté</b>, <b>mesuré</b> puis <b>corrigé</b> (partie 5).</p>
+    </div>
+    <div class="imgbox f"><img class="fig" src="assets/samples.png" alt="Exemples par classe"></div>
+  </div>
+</section>
+
+<!-- 8. Modèles -->
+<section class="slide">
+  <h2><span class="num">3</span>La méthode : 5 modèles</h2>
+  <div class="grid g5" style="align-content:start">
+    <div class="card f"><h3>CNN scratch</h3><p class="muted">CNN simple, <b>sans</b> pré-entraînement</p><div class="big" style="font-size:2.2vw;margin:1vh 0">4,7 M</div><p>Référence : le résultat <b>sans</b> transfer learning</p></div>
+    <div class="card f"><h3>AlexNet</h3><p class="muted">CNN classique · 2012</p><div class="big" style="font-size:2.2vw;margin:1vh 0">57 M</div><p>Ancien et <b>très rapide</b></p></div>
+    <div class="card f"><h3>ConvNeXtV2-T</h3><p class="muted">CNN moderne · 2023</p><div class="big" style="font-size:2.2vw;margin:1vh 0">28 M</div><p>Compact et récent</p></div>
+    <div class="card f"><h3>NFNet-F1</h3><p class="muted">CNN très profond · 2021</p><div class="big" style="font-size:2.2vw;margin:1vh 0">130 M</div><p>Le plus gros</p></div>
+    <div class="card f"><h3>ViT-B/16</h3><p class="muted">Transformer · 2020</p><div class="big" style="font-size:2.2vw;margin:1vh 0">86 M</div><p>Image découpée en carrés 16×16 + attention</p></div>
+  </div>
+  <div class="quote f">Cinq modèles de <b>générations</b> et de <b>familles d'architectures</b> différentes, tous pré-entraînés sur ImageNet (sauf la référence).</div>
+</section>
+
+<!-- 9. Stratégies -->
+<section class="slide">
+  <h2><span class="num">3</span>Les 3 stratégies de transfer learning</h2>
+  <div class="grid g3" style="align-content:start">
+    <div class="card f">
+      <h3>Feature extraction</h3>
+      <div class="net" data-net="head"><i></i><i></i><i></i><i></i><i></i><i class="head"></i></div>
+      <p>On garde toutes les couches pré-entraînées et on entraîne <b>uniquement le classifieur</b> (dernière couche).</p>
+    </div>
+    <div class="card f">
+      <h3>Partial fine-tuning</h3>
+      <div class="net" data-net="partial"><i></i><i></i><i></i><i></i><i></i><i class="head"></i></div>
+      <p>On entraîne les <b>dernières couches</b> du modèle ainsi que le classifieur.</p>
+    </div>
+    <div class="card f">
+      <h3>Full fine-tuning</h3>
+      <div class="net" data-net="full"><i></i><i></i><i></i><i></i><i></i><i class="head"></i></div>
+      <p>On entraîne <b>toutes les couches</b>, avec un taux d'apprentissage plus faible pour les couches pré-entraînées.</p>
+    </div>
+  </div>
+  <p class="f" style="margin-top:2vh"><span class="pill" style="background:#2a3b57">■ gelé</span> &nbsp; <span class="pill c-poor">■ entraîné</span></p>
+  <div class="quote f">4 modèles × 3 stratégies + CNN scratch = <b>13 configurations</b> · <b>19 entraînements</b> sur GPU (AlexNet × 3 pour mesurer la variabilité).</div>
+</section>
+
+<!-- 10. Conditions identiques -->
+<section class="slide">
+  <h2><span class="num">3</span>Des conditions identiques pour tous les modèles</h2>
+  <div class="grid g3" style="align-content:start">
+    <div class="card f"><h3>📐 Entrée</h3><p>224 × 224, normalisation ImageNet</p></div>
+    <div class="card f"><h3>🔄 Data augmentation</h3><p>Recadrage, petites rotations, miroir horizontal, flou… pour réduire le <b>sur-apprentissage</b></p></div>
+    <div class="card f"><h3>⚙️ Optimiseur AdamW</h3><p>Met à jour les poids pour réduire l'erreur</p></div>
+    <div class="card f"><h3>📉 Taux d'apprentissage</h3><p>10⁻³ pour le classifieur<br>10⁻⁵ pour les couches pré-entraînées</p></div>
+    <div class="card f"><h3>⏱️ Epochs</h3><p>30 maximum · <b>patience = 7</b> : arrêt si la validation ne s'améliore pas pendant 7 epochs</p></div>
+    <div class="card f"><h3>⚖️ Perte</h3><p>Entropie croisée pondérée par classe + lissage des étiquettes</p></div>
+  </div>
+  <div class="quote f">Un seul script, une seule configuration, même découpage, même graine (42), même GPU (Tesla T4) : <b>seuls le modèle et la stratégie changent</b>.</div>
+</section>
+
+<!-- 11. Résultats -->
+<section class="slide">
+  <h2><span class="num">4</span>Résultats : meilleur F1 macro par modèle</h2>
+  <div class="grid g2">
+    <div>
+      <div class="bars" data-bars data-min="0.90" data-max="0.96">
+        <div class="bar"><span class="lbl">CNN scratch</span><div class="track"><div class="fill alt" data-v="0.916"></div></div><span class="val">0,916</span></div>
+        <div class="bar"><span class="lbl">AlexNet</span><div class="track"><div class="fill" data-v="0.946"></div></div><span class="val">0,946</span></div>
+        <div class="bar"><span class="lbl">ConvNeXtV2-T</span><div class="track"><div class="fill" data-v="0.943"></div></div><span class="val">0,943</span></div>
+        <div class="bar"><span class="lbl">NFNet-F1</span><div class="track"><div class="fill" data-v="0.951"></div></div><span class="val">0,951</span></div>
+        <div class="bar"><span class="lbl">ViT-B/16</span><div class="track"><div class="fill" data-v="0.954"></div></div><span class="val">0,954</span></div>
+      </div>
+      <p class="muted" style="margin-top:1.5vh">Jeu de test fixe (310 images), image entière. Axe de 0,90 à 0,96.</p>
+    </div>
+    <div>
+      <ul>
+        <li class="f">Le transfer learning <b>aide</b> : <span class="pos">+0,038</span> de F1 pour le meilleur modèle.</li>
+        <li class="f"><b>Full fine-tuning</b> = meilleure stratégie pour 3 modèles sur 4 ; <b>feature extraction</b> = la plus faible pour les 4.</li>
+        <li class="f"><b>ViT-B/16</b> est le plus précis (0,954)… mais les modèles pré-entraînés sont très proches (écart 0,011).</li>
+        <li class="f">Erreur principale : <span class="pill c-poor">Poor</span> ↔ <span class="pill c-sat">Satisfactory</span> (93 à 100 % des erreurs) — même source d'images.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 12. Coût -->
+<section class="slide">
+  <h2><span class="num">4</span>Précision ou rapidité ?</h2>
+  <div class="grid g2">
+    <div class="imgbox f"><img class="fig" src="assets/accuracy_vs_cost.png" alt="Performance vs coût"></div>
+    <div>
+      <div class="card hl f" style="margin-bottom:2vh"><h3>AlexNet = meilleur compromis</h3><p>F1 <b>0,946</b> en <b>2,1 ms</b> par image</p></div>
+      <div class="card f" style="margin-bottom:2vh"><h3>ViT-B/16</h3><p>F1 <b>0,954</b> en <b>15,5 ms</b> → <span class="gold">7 fois plus lent</span> pour +0,008</p></div>
+      <div class="card f"><h3>NFNet-F1</h3><p>130 M paramètres, 31 ms… et <b>pas le meilleur</b> : plus gros ≠ meilleur</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 13. Validation croisée -->
+<section class="slide">
+  <h2><span class="num">4</span>Robustesse : validation croisée (5 folds)</h2>
+  <div class="grid g2">
+    <div>
+      <table class="f">
+        <tr><th>Configuration</th><th class="n">F1 (5 folds)</th><th class="n">F1 test fixe</th></tr>
+        <tr><td>CNN scratch</td><td class="n">0,957 ± 0,010</td><td class="n">0,932</td></tr>
+        <tr><td>AlexNet partial FT</td><td class="n">0,963 ± 0,010</td><td class="n">0,942</td></tr>
+        <tr><td><b>ViT-B/16 full FT</b></td><td class="n"><b>0,972 ± 0,007</b></td><td class="n"><b>0,947</b></td></tr>
+      </table>
+      <ul style="margin-top:2.5vh">
+        <li class="f">Classement <b>confirmé</b> sur 5 découpages différents.</li>
+        <li class="f">ViT vs CNN scratch : <b>significatif</b> (t-test apparié <b class="accent">p = 0,003</b>).</li>
+        <li class="f">Autres écarts : non détectables avec 5 folds (p &gt; 0,27).</li>
+      </ul>
+    </div>
+    <div class="imgbox f"><img class="fig" src="assets/cv_f1_per_fold.png" alt="F1 par fold"></div>
+  </div>
+</section>
+
+<!-- 14. Grad-CAM -->
+<section class="slide">
+  <h2><span class="num">4</span>Grad-CAM : où regarde le modèle ?</h2>
+  <div class="grid g2">
+    <div>
+      <p class="f">Grad-CAM <b>visualise les zones de l'image</b> qui contribuent le plus à la prédiction. Il <b>observe</b>, il ne modifie rien.</p>
+      <p class="f" style="margin-top:1.5vh"><b>Focus route</b> = part de l'attention dans la moitié basse de l'image :</p>
+      <div class="bars f" data-bars data-min="0.4" data-max="0.65" style="margin-top:1.5vh">
+        <div class="bar"><span class="lbl">ViT-B/16</span><div class="track"><div class="fill" data-v="0.612"></div></div><span class="val">0,61</span></div>
+        <div class="bar"><span class="lbl">NFNet-F1</span><div class="track"><div class="fill" data-v="0.609"></div></div><span class="val">0,61</span></div>
+        <div class="bar"><span class="lbl">AlexNet</span><div class="track"><div class="fill" data-v="0.540"></div></div><span class="val">0,54</span></div>
+        <div class="bar"><span class="lbl">ConvNeXtV2</span><div class="track"><div class="fill alt" data-v="0.498"></div></div><span class="val">0,50</span></div>
+        <div class="bar"><span class="lbl">CNN scratch</span><div class="track"><div class="fill alt" data-v="0.469"></div></div><span class="val">0,47</span></div>
+      </div>
+      <div class="quote f" style="margin-top:2.5vh">≈ 0,5 = il regarde <b>autant le ciel que la route</b> → signal du biais.</div>
+    </div>
+    <div class="imgbox f"><img class="fig" src="assets/gradcam_vit_correct.png" alt="Grad-CAM ViT"></div>
+  </div>
+</section>
+
+<!-- 15. Le problème sur une vraie photo -->
+<section class="slide">
+  <h2><span class="num">5</span>Le problème sur une vraie photo</h2>
+  <div class="grid g2">
+    <div>
+      <div class="imgbox f" style="height:38vh"><img class="fig" src="assets/photo1.jpg" alt="Autoroute marocaine"></div>
+      <p class="f" style="margin-top:2vh">Autoroute marocaine, <b>pleine de nids-de-poule</b>, absente du dataset.</p>
+      <p class="f" style="margin-top:1.5vh">ViT-B/16 et AlexNet prédisent <span class="stamp">GOOD</span></p>
+      <p class="f muted" style="margin-top:1.5vh">Leur Grad-CAM est sur le <b>ciel</b> : le cadrage ressemble aux images « Good » (caméra embarquée).</p>
+    </div>
+    <div class="imgbox f"><img class="fig" src="assets/app_compare_autoroute_image_entiere.jpg" alt="Image entière : 3/5 Very poor"></div>
+  </div>
+</section>
+
+<!-- 16. Solution -->
+<section class="slide">
+  <h2><span class="num">5</span>La solution : isoler la route (segmentation)</h2>
+  <div class="pipe" data-pipe>
+    <div class="step"><span class="ico">📷</span><div class="t">Photo</div><div class="d">image complète</div></div>
+    <div class="arrow">➜</div>
+    <div class="step"><span class="ico">🧩</span><div class="t">SegFormer-B0</div><div class="d">trouve les pixels « route »<br>(pré-entraîné, Cityscapes)</div></div>
+    <div class="arrow">➜</div>
+    <div class="step"><span class="ico">🛣️</span><div class="t">Zone de route remplie</div><div class="d">les nids-de-poule<br>restent visibles</div></div>
+    <div class="arrow">➜</div>
+    <div class="step"><span class="ico">⬜</span><div class="t">Reste en gris + recadrage</div><div class="d">ciel et décor cachés</div></div>
+    <div class="arrow">➜</div>
+    <div class="step"><span class="ico">🧠</span><div class="t">Classifieur</div><div class="d">réentraîné sur<br>la route seule</div></div>
+  </div>
+  <div class="grid g2" style="margin-top:2.5vh">
+    <div>
+      <div class="card f" style="margin-bottom:1.5vh"><p><b>Grad-CAM</b> = <span class="accent">voir</span> le problème (diagnostic)</p></div>
+      <div class="card f" style="margin-bottom:1.5vh"><p><b>Segmentation</b> = <span class="gold">corriger</span> le problème (traitement)</p></div>
+      <div class="card f"><p><b>Grad-CAM</b> à nouveau = <span class="green">vérifier</span> la correction (contrôle)</p></div>
+    </div>
+    <div class="imgbox f"><img class="fig" src="assets/segmentation_exemples.jpg" alt="Exemples de segmentation"></div>
+  </div>
+</section>
+
+<!-- 17. Biais mesuré -->
+<section class="slide">
+  <h2><span class="num">5</span>La valeur du biais : image entière vs route seule</h2>
+  <div class="grid g2">
+    <div>
+      <div class="bars dual" data-bars data-min="0.87" data-max="0.97">
+        <div class="bar"><span class="lbl">CNN scratch</span><div><div class="track"><div class="fill" data-v="0.916"></div></div><div class="track"><div class="fill alt" data-v="0.891"></div></div></div><span class="val neg">−0,025</span></div>
+        <div class="bar"><span class="lbl">AlexNet</span><div><div class="track"><div class="fill" data-v="0.946"></div></div><div class="track"><div class="fill alt" data-v="0.910"></div></div></div><span class="val neg">−0,036</span></div>
+        <div class="bar"><span class="lbl">ConvNeXtV2</span><div><div class="track"><div class="fill" data-v="0.943"></div></div><div class="track"><div class="fill alt" data-v="0.962"></div></div></div><span class="val pos">+0,019</span></div>
+        <div class="bar"><span class="lbl">NFNet-F1</span><div><div class="track"><div class="fill" data-v="0.951"></div></div><div class="track"><div class="fill alt" data-v="0.944"></div></div></div><span class="val">−0,007</span></div>
+        <div class="bar"><span class="lbl">ViT-B/16</span><div><div class="track"><div class="fill" data-v="0.954"></div></div><div class="track"><div class="fill alt" data-v="0.958"></div></div></div><span class="val">+0,004</span></div>
+      </div>
+      <div class="legend"><span class="l1">image entière</span><span class="l2">route seule</span><span>bruit ≈ 0,006</span></div>
+    </div>
+    <div>
+      <ul>
+        <li class="f"><b>AlexNet et CNN scratch trichaient</b> en partie : −2,5 à −3,6 points sans le décor.</li>
+        <li class="f"><b>ConvNeXtV2 devient le meilleur</b> (0,962) : le décor le gênait.</li>
+        <li class="f"><b>ViT et NFNet</b> ne bougent pas : ils lisaient déjà la route.</li>
+        <li class="f">Sans biais, <b>l'architecture compte</b> : écart 0,011 → <b>0,052</b>.</li>
+        <li class="f">Gain du transfer learning : <b>+0,038 → +0,071</b>.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="quote f">Méthode de mesure : on cache tout sauf la route, on <b>réentraîne</b> dans les mêmes conditions et on compare sur le <b>même jeu de test</b>. La baisse du score = la part qui venait du décor.</div>
+</section>
+
+<!-- 18. Tests réels -->
+<section class="slide">
+  <h2><span class="num">5</span>Vérification sur deux photos réelles</h2>
+  <div class="grid g2">
+    <div class="f" style="display:flex;flex-direction:column;min-height:0">
+      <h3>Photo 1 — gros nids-de-poule <span class="ok">5/5 VERY POOR</span></h3>
+      <div class="imgbox" style="flex:1"><img class="fig" src="assets/test_reel_photo1_compare_route.jpg" alt="Photo 1"></div>
+      <p class="muted" style="margin-top:1vh">Problème corrigé : 60 à 94 %, ConvNeXtV2 à 94 %.</p>
+    </div>
+    <div class="f" style="display:flex;flex-direction:column;min-height:0">
+      <h3>Photo 2 — route moyenne <span class="stamp" style="font-size:.8em">NO MAJORITY</span></h3>
+      <div class="imgbox" style="flex:1"><img class="fig" src="assets/test_reel_photo2_compare_route.jpg" alt="Photo 2"></div>
+      <p class="muted" style="margin-top:1vh">2 Satisfactory · 2 Good · 1 Poor. Seul <b>ConvNeXtV2</b> regarde un nid-de-poule → « Poor ».</p>
+    </div>
+  </div>
+</section>
+
+<!-- 19. Application -->
+<section class="slide">
+  <h2><span class="num">6</span>L'application de démonstration (Streamlit)</h2>
+  <div class="grid g2">
+    <div>
+      <ul>
+        <li class="f"><b>Diagnostic</b> : une photo → classe, probabilités, Grad-CAM, interprétation.</li>
+        <li class="f"><b>Compare models</b> : la même photo dans les 5 modèles, accord ou « No majority ».</li>
+        <li class="f"><b>Results</b> : tableaux, validation croisée, courbes, Grad-CAM et biais.</li>
+        <li class="f">Option <b>« Road only »</b> : montre ce que voit le modèle ; meilleur modèle proposé par défaut.</li>
+        <li class="f">Export <b>ONNX</b> vérifié (écart &lt; 10⁻⁶) · <b>29 tests</b> automatiques.</li>
+      </ul>
+      <div class="quote f" style="margin-top:3vh">Démo en direct : <code>streamlit run app/streamlit_app.py</code></div>
+    </div>
+    <div class="imgbox f"><img class="fig" src="assets/test_reel_photo1_diag_vit_route.jpg" alt="Page Diagnostic"></div>
+  </div>
+</section>
+
+<!-- 20. Problèmes -->
+<section class="slide">
+  <h2><span class="num">7</span>Problèmes rencontrés et solutions</h2>
+  <table>
+    <tr class="f"><th>Problème</th><th>Solution</th><th>État</th></tr>
+    <tr class="f"><td>Doublons et images dans plusieurs classes</td><td>Suppression par empreinte MD5 avant le découpage</td><td class="green">Résolu</td></tr>
+    <tr class="f"><td>Sessions Colab sans GPU, coupures</td><td>Notebooks qui exigent le GPU et reprennent où ils s'étaient arrêtés</td><td class="gold">Contourné</td></tr>
+    <tr class="f"><td>Mémoire GPU de NFNet-F1</td><td>Batch 16 × 2 (accumulation de gradients)</td><td class="green">Résolu</td></tr>
+    <tr class="f"><td>Résultats variables d'un run à l'autre</td><td>AlexNet × 3 : écart-type ≈ 0,005</td><td class="accent">Mesuré</td></tr>
+    <tr class="f"><td><b>Le modèle ne regardait pas la route</b></td><td>Grad-CAM + segmentation de la route + réentraînement</td><td class="green">Résolu (photo 1)</td></tr>
+    <tr class="f"><td>Le masque effaçait les nids-de-poule</td><td>Zone de route remplie (enveloppe convexe)</td><td class="green">Résolu</td></tr>
+    <tr class="f"><td>Perspective d'autoroute (photo 2)</td><td>Photos de routes marocaines à collecter</td><td class="red">Ouvert</td></tr>
+  </table>
+</section>
+
+<!-- 21. Bilan -->
+<section class="slide">
+  <h2><span class="num">8</span>Bilan et suite</h2>
+  <div class="grid g2" style="align-content:start">
+    <div class="card f">
+      <h3 class="green">✔ Réalisé</h3>
+      <ul>
+        <li>Données propres, découpage figé</li>
+        <li>13 configurations · 19 runs GPU</li>
+        <li>Validation croisée + tests statistiques</li>
+        <li>Grad-CAM pour les 5 modèles</li>
+        <li><b>Biais détecté, mesuré et corrigé</b></li>
+        <li>Application Streamlit + ONNX</li>
+        <li>Rapport d'avancement (34 pages)</li>
+      </ul>
+    </div>
+    <div class="card f">
+      <h3 class="gold">➜ Prochaines étapes</h3>
+      <ul>
+        <li>Jeu de photos de <b>routes marocaines</b> (20–30 par classe)</li>
+        <li>Grad-CAM des modèles « route seule »</li>
+        <li>Second run de ConvNeXtV2</li>
+        <li>Article scientifique en anglais</li>
+        <li>Tableau des contributions de l'équipe</li>
+      </ul>
+    </div>
+  </div>
+  <div class="quote f">À retenir : le transfer learning améliore nettement les résultats, et <b>une fois le biais retiré</b>, son apport est presque <b>deux fois plus grand</b> (+0,071) — ConvNeXtV2 devient le meilleur modèle.</div>
+</section>
+
+<!-- 22. Merci -->
+<section class="slide center">
+  <h1 class="glow">Merci</h1>
+  <p class="muted" style="margin-top:2vh;font-size:clamp(16px,1.7vw,26px)">Questions ?</p>
+  <p class="muted" style="margin-top:4vh">github.com/Brahim-semlali/road-damage-tl</p>
+  <div class="road"></div>
+</section>
+
+</div>
+
+<div class="footer">
+  <span>Road Damage Classification via Transfer Learning · Master ISI S3</span>
+  <span class="nav"><span class="hint">← → ou espace</span> <button id="prev" aria-label="Précédent">◀</button><button id="next" aria-label="Suivant">▶</button> <span id="pager"></span></span>
+</div>
+<div class="progress" id="progress"></div>
+
+<script>
+(() => {
+  const slides = [...document.querySelectorAll('.slide')];
+  let cur = 0, step = 0;
+  const frags = s => [...s.querySelectorAll('.f')];
+
+  function animate(s) {
+    // bars
+    s.querySelectorAll('[data-bars]').forEach(b => {
+      const min = parseFloat(b.dataset.min ?? 0), max = parseFloat(b.dataset.max ?? 1);
+      b.querySelectorAll('.fill').forEach((f, i) => {
+        const w = f.dataset.w ?? (100 * (parseFloat(f.dataset.v) - min) / (max - min));
+        f.style.width = '0';
+        setTimeout(() => f.style.width = Math.max(2, Math.min(100, w)) + '%', 150 + i * 120);
+      });
+    });
+    // pipelines
+    s.querySelectorAll('[data-pipe]').forEach(p => {
+      const parts = [...p.children];
+      parts.forEach(c => c.classList.remove('on'));
+      parts.forEach((c, i) => setTimeout(() => c.classList.add('on'), 250 + i * 380));
+    });
+    // network layers
+    s.querySelectorAll('[data-net]').forEach(n => {
+      const l = [...n.children], mode = n.dataset.net;
+      l.forEach(x => x.classList.remove('train'));
+      const k = mode === 'head' ? 1 : mode === 'partial' ? 3 : l.length;
+      l.slice(-k).reverse().forEach((x, i) => setTimeout(() => x.classList.add('train'), 500 + i * 220));
+    });
+    // counters
+    s.querySelectorAll('.count').forEach(c => {
+      const target = +c.dataset.count, t0 = performance.now();
+      const tick = t => { const p = Math.min(1, (t - t0) / 1200); c.textContent = Math.round(target * (1 - Math.pow(1 - p, 3))).toLocaleString('fr-FR'); if (p < 1) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  function show(i, revealAll = false) {
+    cur = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s, k) => { s.classList.toggle('active', k === cur); s.classList.toggle('past', k < cur); });
+    const fs = frags(slides[cur]);
+    step = revealAll ? fs.length : 0;
+    fs.forEach((f, k) => f.classList.toggle('on', k < step));
+    animate(slides[cur]);
+    document.getElementById('pager').textContent = (cur + 1) + ' / ' + slides.length;
+    document.getElementById('progress').style.width = (100 * (cur + 1) / slides.length) + '%';
+    history.replaceState(null, '', '#' + (cur + 1));
+  }
+  function next() {
+    const fs = frags(slides[cur]);
+    if (step < fs.length) { fs[step++].classList.add('on'); } else if (cur < slides.length - 1) show(cur + 1);
+  }
+  function prev() {
+    const fs = frags(slides[cur]);
+    if (step > 0) { fs[--step].classList.remove('on'); } else if (cur > 0) show(cur - 1, true);
+  }
+  document.addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); next(); }
+    else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); prev(); }
+    else if (e.key === 'Home') show(0); else if (e.key === 'End') show(slides.length - 1, true);
+    else if (e.key === 'f') document.documentElement.requestFullscreen?.();
+  });
+  document.getElementById('next').onclick = next;
+  document.getElementById('prev').onclick = prev;
+  document.getElementById('deck').addEventListener('click', e => { if (!e.target.closest('button')) next(); });
+  show((parseInt(location.hash.slice(1)) || 1) - 1);
+})();
+</script>
+</body>
+</html>
