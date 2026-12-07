@@ -32,7 +32,7 @@ const dark: Palette = {
   danger: '#ff6b6b',
   success: '#3ecf8e',
   shadow: '#000000',
-  gradient: ['#123a68', '#0f5f7a', '#0b1220'],
+  gradient: ['#123a68', '#0f5f7a', '#0c3b52'],
 };
 
 const light: Palette = {
@@ -49,7 +49,7 @@ const light: Palette = {
   danger: '#d63c3c',
   success: '#1f9e66',
   shadow: '#1b2b44',
-  gradient: ['#0b84d8', '#13a6b8', '#f3f6fb'],
+  gradient: ['#0a5fa8', '#0b84d8', '#0f8fa3'], // stays dark enough for the white title and buttons
 };
 
 /** Condition classes, from best to worst; colours tuned for both themes. */
