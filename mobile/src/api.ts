@@ -1,5 +1,3 @@
-import { Platform } from 'react-native';
-
 export type ModelInfo = { key: string; label: string };
 export type Health = {
   status: string;
@@ -59,29 +57,16 @@ async function call<T>(url: string, init?: RequestInit, timeout = TIMEOUT_MS): P
   }
 }
 
-async function imageForm(uri: string, mimeType: string | undefined, fields: Record<string, string>) {
-  const form = new FormData();
-  const type = mimeType ?? 'image/jpeg';
-  const name = type.includes('png') ? 'photo.png' : 'photo.jpg';
-  if (Platform.OS === 'web') {
-    form.append('image', await (await fetch(uri)).blob(), name);
-  } else {
-    form.append('image', { uri, name, type } as any);
-  }
-  Object.entries(fields).forEach(([k, v]) => form.append(k, v));
-  return form;
+// The photo is sent as base64 JSON: Expo's fetch does not accept React Native's {uri, name, type} file parts
+// in FormData ("Unsupported FormDataPart implementation"), and JSON works the same on iOS, Android and web.
+function jsonPost(body: object): RequestInit {
+  return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
 
 export const api = {
   health: (server: string) => call<Health>(`${clean(server)}/health`, undefined, 8_000),
-  predict: async (server: string, uri: string, mime: string | undefined, model: string | null, roadOnly: boolean) =>
-    call<PredictResult>(`${clean(server)}/predict`, {
-      method: 'POST',
-      body: await imageForm(uri, mime, { road_only: String(roadOnly), ...(model ? { model } : {}) }),
-    }),
-  compare: async (server: string, uri: string, mime: string | undefined, roadOnly: boolean) =>
-    call<CompareResult>(`${clean(server)}/compare`, {
-      method: 'POST',
-      body: await imageForm(uri, mime, { road_only: String(roadOnly) }),
-    }),
+  predict: (server: string, imageB64: string, model: string | null, roadOnly: boolean) =>
+    call<PredictResult>(`${clean(server)}/predict-json`, jsonPost({ image_b64: imageB64, model, road_only: roadOnly })),
+  compare: (server: string, imageB64: string, roadOnly: boolean) =>
+    call<CompareResult>(`${clean(server)}/compare-json`, jsonPost({ image_b64: imageB64, road_only: roadOnly })),
 };

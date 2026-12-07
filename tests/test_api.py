@@ -65,6 +65,15 @@ def test_compare(client):
     assert decodes(j["predictions"][0]["overlay"])
 
 
+def test_json_base64_endpoints(client):
+    b64 = base64.b64encode(jpeg()).decode()
+    r = client.post("/predict-json", json={"image_b64": b64, "road_only": True})
+    assert r.status_code == 200 and decodes(r.json()["overlay"]) and r.json()["road_view"]
+    r = client.post("/compare-json", json={"image_b64": "data:image/jpeg;base64," + b64, "road_only": False})
+    assert r.status_code == 200 and len(r.json()["predictions"]) == 1
+    assert client.post("/predict-json", json={"image_b64": "@@@"}).status_code == 400
+
+
 def test_bad_image_and_unknown_model(client):
     r = client.post("/predict", files={"image": ("x.jpg", b"not an image", "image/jpeg")})
     assert r.status_code == 400

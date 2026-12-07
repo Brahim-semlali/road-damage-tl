@@ -17,6 +17,7 @@ import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
+from pydantic import BaseModel
 
 from app.inference import best_model, discover_runs, load_run, predict, to_rgb
 from app.interpret import interpret_comparison, interpret_prediction
@@ -25,6 +26,12 @@ from src.data.road_mask import RoadSegmenter, road_only as road_view_of
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_SIDE = 1600          # photos are reduced to this size before anything else (phone photos are 12+ MP)
+
+
+class ImageJson(BaseModel):
+    image_b64: str                 # JPEG/PNG bytes in base64 (a data: URL prefix is accepted)
+    model: str | None = None
+    road_only: bool = True
 
 
 def _b64(rgb: np.ndarray, side: int = 640) -> str:
@@ -75,9 +82,9 @@ def create_app(models_dir: Path = ROOT / "models", road_dir: Path = ROOT / "mode
             cache[str(run)] = load_run(run)
         return cache[str(run)]
 
-    def read_image(upload: UploadFile) -> np.ndarray:
+    def read_image(data: bytes) -> np.ndarray:
         try:
-            im = Image.open(io.BytesIO(upload.file.read()))
+            im = Image.open(io.BytesIO(data))
             im.load()
         except Exception:
             raise HTTPException(400, "The file is not a readable image.")
@@ -113,10 +120,32 @@ def create_app(models_dir: Path = ROOT / "models", road_dir: Path = ROOT / "mode
             out[name] = [{"key": k, "label": _label(k, r)} for k, r in runs(road).items()]
         return {"status": "ok", "models": out, "default": {"road": default(True), "full": default(False)}}
 
+    def decode_b64(text: str) -> bytes:
+        try:
+            return base64.b64decode(text.split(",", 1)[-1], validate=True)   # accepts a data: URL too
+        except Exception:
+            raise HTTPException(400, "image_b64 is not valid base64.")
+
     @api.post("/predict")
-    def predict_one(image: UploadFile = File(...), model_key: str | None = Form(None, alias="model"),
-                    road_only: bool = Form(True)):
-        rgb = read_image(image)
+    def predict_multipart(image: UploadFile = File(...), model_key: str | None = Form(None, alias="model"),
+                          road_only: bool = Form(True)):
+        return predict_one(read_image(image.file.read()), model_key, road_only)
+
+    @api.post("/predict-json")
+    def predict_json(body: ImageJson):
+        """Same as /predict with the photo as base64 JSON (used by the phone app: Expo's fetch cannot send
+        React Native's {uri, name, type} file parts)."""
+        return predict_one(read_image(decode_b64(body.image_b64)), body.model, body.road_only)
+
+    @api.post("/compare")
+    def compare_multipart(image: UploadFile = File(...), road_only: bool = Form(True)):
+        return compare(read_image(image.file.read()), road_only)
+
+    @api.post("/compare-json")
+    def compare_json(body: ImageJson):
+        return compare(read_image(decode_b64(body.image_b64)), body.road_only)
+
+    def predict_one(rgb: np.ndarray, model_key: str | None, road_only: bool):
         road, available = mode(road_only)
         key = model_key or default(road)
         if key not in available:
@@ -130,9 +159,7 @@ def create_app(models_dir: Path = ROOT / "models", road_dir: Path = ROOT / "mode
             "road_view": _b64(inp) if view is not None else None,
             "road_fraction": view.road_fraction if view is not None else None}
 
-    @api.post("/compare")
-    def compare(image: UploadFile = File(...), road_only: bool = Form(True)):
-        rgb = read_image(image)
+    def compare(rgb: np.ndarray, road_only: bool):
         road, available = mode(road_only)
         if not available:
             raise HTTPException(404, "No trained model found on the server.")

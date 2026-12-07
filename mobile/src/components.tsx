@@ -3,7 +3,7 @@ import { ReactNode } from 'react';
 import { ActivityIndicator, Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CLASS_ORDER, CLASSES, colors, pct } from './theme';
 
-export type Photo = { uri: string; mimeType?: string; width: number; height: number };
+export type Photo = { uri: string; base64: string; width: number; height: number };
 
 /** Text with **bold** segments, as sent by the server's interpretation. */
 export function RichText({ text, style }: { text: string; style?: any }) {
@@ -115,11 +115,15 @@ export function PhotoPicker({ photo, onPick }: { photo: Photo | null; onPick: (p
       Alert.alert('Permission refusée', camera ? "L'accès à l'appareil photo est nécessaire." : "L'accès aux photos est nécessaire.");
       return;
     }
-    const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7 };
+    const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6, base64: true };
     const r = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
     if (!r.canceled && r.assets?.[0]) {
       const a = r.assets[0];
-      onPick({ uri: a.uri, mimeType: a.mimeType, width: a.width, height: a.height });
+      if (!a.base64) {
+        Alert.alert('Photo illisible', "Impossible de lire cette photo. Essayez-en une autre.");
+        return;
+      }
+      onPick({ uri: a.uri, base64: a.base64, width: a.width, height: a.height });
     }
   }
   return (

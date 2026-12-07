@@ -54,7 +54,7 @@ export function DiagnosticScreen() {
     if (!p) return;
     setBusy(true); setError(null); setResult(null);
     try {
-      setResult(await api.predict(settings.serverUrl, p.uri, p.mimeType, m, settings.roadOnly));
+      setResult(await api.predict(settings.serverUrl, p.base64, m, settings.roadOnly));
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -126,7 +126,7 @@ export function CompareScreen() {
   async function run(p: Photo) {
     setPhoto(p); setBusy(true); setError(null); setResult(null);
     try {
-      setResult(await api.compare(settings.serverUrl, p.uri, p.mimeType, settings.roadOnly));
+      setResult(await api.compare(settings.serverUrl, p.base64, settings.roadOnly));
     } catch (e: any) {
       setError(e.message);
     } finally {
