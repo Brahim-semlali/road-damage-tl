@@ -28,3 +28,9 @@ onnxruntime
 
 # Road-only input (road segmentation)
 transformers>=4.40
+
+# Mobile app API (api/server.py)
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart
+httpx
