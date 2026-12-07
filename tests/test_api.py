@@ -53,8 +53,10 @@ def test_predict(client, road_only):
     assert decodes(j["overlay"])
     if road_only == "true":
         assert decodes(j["road_view"]) and 0.49 < j["road_fraction"] < 0.51
+        assert j["fallback"] is False and j["road_focus"] is None     # focus ratio does not apply to the road view
     else:
-        assert j["road_view"] is None
+        assert j["road_view"] is None and j["fallback"] is None
+        assert 0 <= j["road_focus"] <= 1                               # structured data for the app's own text
 
 
 def test_compare(client):

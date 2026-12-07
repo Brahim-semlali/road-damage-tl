@@ -12,27 +12,22 @@ export type ModelResult = {
   probs: Record<string, number>;
   ms: number;
   overlay: string; // base64 JPEG: Grad-CAM over the model input
+  road_focus: number | null; // share of Grad-CAM in the lower half (full-image mode only)
 };
-export type PredictResult = ModelResult & {
-  road_only: boolean;
-  road_trained: boolean;
-  interpretation: string[];
-  road_view: string | null;
-  road_fraction: number | null;
-};
-export type CompareResult = {
-  road_only: boolean;
-  road_trained: boolean;
-  interpretation: string[];
-  road_view: string | null;
-  predictions: ModelResult[];
-};
+type RoadFields = { road_view: string | null; road_fraction: number | null; fallback: boolean | null };
+export type PredictResult = ModelResult & RoadFields & { road_only: boolean; road_trained: boolean };
+export type CompareResult = RoadFields & { road_only: boolean; road_trained: boolean; predictions: ModelResult[] };
+
+/** Error messages are keys of the i18n table when they come from the app itself. */
+export class ApiError extends Error {
+  constructor(public kind: 'timeout' | 'unreachable' | 'server', message: string) {
+    super(message);
+  }
+}
 
 const TIMEOUT_MS = 180_000; // the first request loads the models on the PC
 
-function clean(url: string) {
-  return url.trim().replace(/\/+$/, '');
-}
+const clean = (url: string) => url.trim().replace(/\/+$/, '');
 
 async function call<T>(url: string, init?: RequestInit, timeout = TIMEOUT_MS): Promise<T> {
   const ctrl = new AbortController();
@@ -44,14 +39,13 @@ async function call<T>(url: string, init?: RequestInit, timeout = TIMEOUT_MS): P
       try {
         detail = (await res.json()).detail ?? detail;
       } catch {}
-      throw new Error(detail);
+      throw new ApiError('server', detail);
     }
     return (await res.json()) as T;
   } catch (e: any) {
-    if (e?.name === 'AbortError') throw new Error('Le serveur ne répond pas (délai dépassé).');
-    if (e instanceof TypeError)
-      throw new Error("Serveur injoignable. Vérifiez l'adresse, le Wi-Fi et que l'API tourne sur le PC.");
-    throw e;
+    if (e instanceof ApiError) throw e;
+    if (e?.name === 'AbortError') throw new ApiError('timeout', 'timeout');
+    throw new ApiError('unreachable', String(e?.message ?? e));
   } finally {
     clearTimeout(timer);
   }
@@ -59,9 +53,11 @@ async function call<T>(url: string, init?: RequestInit, timeout = TIMEOUT_MS): P
 
 // The photo is sent as base64 JSON: Expo's fetch does not accept React Native's {uri, name, type} file parts
 // in FormData ("Unsupported FormDataPart implementation"), and JSON works the same on iOS, Android and web.
-function jsonPost(body: object): RequestInit {
-  return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-}
+const jsonPost = (body: object): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
 
 export const api = {
   health: (server: string) => call<Health>(`${clean(server)}/health`, undefined, 8_000),

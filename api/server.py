@@ -111,7 +111,14 @@ def create_app(models_dir: Path = ROOT / "models", road_dir: Path = ROOT / "mode
 
     def entry(key: str, run: Path, p) -> dict:
         return {"model": key, "model_label": _label(key, run), "label": p.label,
-                "confidence": p.probs[p.label], "probs": p.probs, "ms": p.ms, "overlay": _b64(p.overlay)}
+                "confidence": p.probs[p.label], "probs": p.probs, "ms": p.ms, "overlay": _b64(p.overlay),
+                "road_focus": p.road_focus}
+
+    def road_fields(inp: np.ndarray, view) -> dict:
+        """Road-only view and its numbers (the app writes its own FR/EN text from them)."""
+        return {"road_view": _b64(inp) if view is not None else None,
+                "road_fraction": view.road_fraction if view is not None else None,
+                "fallback": view.fallback if view is not None else None}
 
     @api.get("/health")
     def health():
@@ -155,9 +162,7 @@ def create_app(models_dir: Path = ROOT / "models", road_dir: Path = ROOT / "mode
             p = run_one(available[key], inp, view)
         lines = interpret_prediction(p) + ([_road_line(view)] if view is not None else [])
         return entry(key, available[key], p) | {
-            "road_only": road_only, "road_trained": road, "interpretation": lines,
-            "road_view": _b64(inp) if view is not None else None,
-            "road_fraction": view.road_fraction if view is not None else None}
+            "road_only": road_only, "road_trained": road, "interpretation": lines} | road_fields(inp, view)
 
     def compare(rgb: np.ndarray, road_only: bool):
         road, available = mode(road_only)
@@ -169,8 +174,7 @@ def create_app(models_dir: Path = ROOT / "models", road_dir: Path = ROOT / "mode
         named = {MODEL_NAMES.get(k, k): p for k, p in preds.items()}
         lines = interpret_comparison(named) + ([_road_line(view)] if view is not None else [])
         return {"road_only": road_only, "road_trained": road, "interpretation": lines,
-                "road_view": _b64(inp) if view is not None else None,
-                "predictions": [entry(k, available[k], p) for k, p in preds.items()]}
+                "predictions": [entry(k, available[k], p) for k, p in preds.items()]} | road_fields(inp, view)
 
     return api
 
