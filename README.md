@@ -200,6 +200,8 @@ condition, the Grad-CAM, the road-only view and the comparison of the 5 models. 
 [`api/server.py`](api/server.py), a FastAPI server on the PC that reuses the demo's inference code
 (`python -m api.server`, same Wi-Fi). Setup: [`mobile/README.md`](mobile/README.md).
 
+**Demo video:** [`mobile/demo/road_damage_mobile_demo.mp4`](mobile/demo/road_damage_mobile_demo.mp4)
+
 ## Road-only input (removing the image-source bias)
 
 Each class comes from a different image source, so a model can classify the sky or the framing instead of the

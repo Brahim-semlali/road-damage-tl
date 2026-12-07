@@ -4,6 +4,8 @@ Take a photo of a road with a phone (iPhone or Android) and get its condition fr
 The phone sends the photo to the API running on the PC (`api/server.py`), which uses the same models,
 road-only mode, Grad-CAM and interpretation as the Streamlit demo.
 
+**Demo video:** [`demo/road_damage_mobile_demo.mp4`](demo/road_damage_mobile_demo.mp4)
+
 ```
 📱 Expo app ──photo──► 💻 FastAPI on the PC (same Wi-Fi) ──► 5 models + road segmentation + Grad-CAM
 ```
