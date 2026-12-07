@@ -193,6 +193,13 @@ extract them into `models/` (each with `config.json`, `best.pt`, `predictions.np
 Example images: `python -m app.make_examples --data-root <raw images>` (run where the dataset is).
 ONNX export (checked against PyTorch, max softmax difference < 1e-6 for the 5 models): `python -m src.export_onnx --run models/*` writes `exports/<model>.onnx` (git-ignored).
 
+## Mobile app (React Native / Expo)
+
+[`mobile/`](mobile/) is a phone app (iPhone and Android, through Expo Go): take a photo of a road and get its
+condition, the Grad-CAM, the road-only view and the comparison of the 5 models. The phone sends the photo to
+[`api/server.py`](api/server.py), a FastAPI server on the PC that reuses the demo's inference code
+(`python -m api.server`, same Wi-Fi). Setup: [`mobile/README.md`](mobile/README.md).
+
 ## Road-only input (removing the image-source bias)
 
 Each class comes from a different image source, so a model can classify the sky or the framing instead of the
