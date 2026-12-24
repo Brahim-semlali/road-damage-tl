@@ -55,3 +55,25 @@ def test_command_keeps_the_effective_batch(tmp_path, model, expected):
     assert (c[c.index("--batch-size") + 1], c[c.index("--accum-steps") + 1]) == expected
     half = command(model, "full_finetune", 42, tmp_path, "data/raw", epochs=50, patience=0, divide_batch=2)
     assert int(half[half.index("--batch-size") + 1]) * int(half[half.index("--accum-steps") + 1]) == 32
+
+
+def test_project_default_is_50_epochs_without_early_stopping():
+    import yaml
+    t = yaml.safe_load(open("configs/base.yaml", encoding="utf-8"))["train"]
+    assert t["epochs"] == 50 and t["early_stopping_patience"] == 0
+    for n in ("01_train_colab", "03_cross_validation_colab", "04_road_only_colab"):
+        nb = json.load(open(f"notebooks/{n}.ipynb", encoding="utf-8"))
+        src = "\n".join("".join(c["source"]) for c in nb["cells"])
+        assert "EPOCHS = 50" in src and "--epochs {EPOCHS} --no-early-stopping" in src, n
+
+
+def test_save_runs_copies_finished_runs_without_training_files(tmp_path):
+    from src.utils.save_runs import save_runs
+    done = fake_run(tmp_path / "local", "alexnet", "full_finetune", "20270101-000000")
+    for f in ("best.pt", "last.pt", "resume.pt"):
+        (done / f).write_bytes(b"x")
+    fake_run(tmp_path / "local", "vit_b16", "full_finetune", "20270101-000001", done=False)
+    drive = tmp_path / "drive"
+    assert save_runs(tmp_path / "local", drive) == [drive / done.name]
+    assert sorted(p.name for p in (drive / done.name).iterdir()) == ["best.pt", "config.json", "metrics.json"]
+    assert save_runs(tmp_path / "local", drive) == []

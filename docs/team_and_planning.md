@@ -17,7 +17,8 @@ Tout le monde : **2-3 références** pour l'état de l'art, relecture croisée d
 ## 2. Conditions d'entraînement communes (exigence du PDF)
 
 Même split (`data/splits/`), même seed (42), même résolution (224×224), même normalisation
-ImageNet, mêmes epochs, même optimiseur (AdamW), même scheduler (cosine) et même early stopping.
+ImageNet, mêmes epochs, même optimiseur (AdamW), même scheduler (cosine) : 50 epochs
+pour tous les modèles, sans early stopping, avec le meilleur checkpoint de validation.
 Tout est défini dans `configs/base.yaml`.
 
 **Validation croisée** — 12 configurations × 5 folds est hors de portée de nos GPU.

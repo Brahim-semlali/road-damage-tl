@@ -140,7 +140,7 @@ On Colab: [`notebooks/02_analysis_colab.ipynb`](notebooks/02_analysis_colab.ipyn
 ### Cross-validation
 
 Stratified 5-fold cross-validation on the train+val pool (1,756 images, folds in `data/splits/cv/`).
-For each fold the model is trained on the other folds (15 % of them kept for early stopping) and evaluated
+For each fold the model is trained on the other folds (15 % of them kept for choosing the best epoch) and evaluated
 on the held-out fold, so every pool image is evaluated once; each fold model is also scored on the fixed
 test set (310 images). Configurations: the baseline and the best strategy of the main experiments.
 
@@ -249,6 +249,10 @@ On Colab: [`notebooks/04_road_only_colab.ipynb`](notebooks/04_road_only_colab.ip
 
 All runs use [`configs/base.yaml`](configs/base.yaml); only the model and the strategy change.
 
+> **The results shown in this README, in `results/` and in the report come from the former protocol** (at most
+> 30 epochs, early stopping with patience 7). The 50-epoch runs go to separate folders (`runs_e50/`,
+> `results/e50/`) and will replace them once trained. Former protocol: `--epochs 30 --patience 7`.
+
 | Setting | Value |
 |---|---|
 | Input | 224 × 224 RGB, ImageNet normalisation (mean 0.485/0.456/0.406, std 0.229/0.224/0.225) |
@@ -257,7 +261,7 @@ All runs use [`configs/base.yaml`](configs/base.yaml); only the model and the st
 | Learning rate | 1e-3 for the new classification head (and for the whole scratch CNN); 1e-5 for unfrozen pretrained layers (discriminative LR) |
 | Schedule | 2 warm-up epochs, then cosine decay (per step) |
 | Batch size | 32 (NFNet-F1: 16 × 2 gradient-accumulation steps = effective 32) |
-| Epochs | max 30, early stopping on validation loss (patience 7); the checkpoint with the lowest validation loss is evaluated |
+| Epochs | **50 for every model, no early stopping**; the checkpoint with the lowest validation loss is evaluated |
 | Loss | cross-entropy with inverse-frequency class weights (computed on the training split) and label smoothing 0.1 |
 | Precision | automatic mixed precision (FP16) on GPU |
 | Seed | 42 (split, folds, initialisation, data order) |

@@ -1,6 +1,6 @@
 # Entraînement sur un GPU local (RTX 4070)
 
-Campagne à durée fixe : 50 epochs, sans early stopping, avec le meilleur checkpoint de validation.
+Tous les modèles sont entraînés pendant 50 epochs, sans early stopping, avec le meilleur checkpoint de validation.
 Tout le reste ne change pas (`configs/base.yaml` : découpage, augmentation, AdamW, LR, warm-up de 2 epochs,
 batch effectif de 32). Le scheduler cosinus se recalcule seul selon le nombre d'epochs.
 
@@ -43,10 +43,9 @@ Images « route seule », nécessaires pour l'étape `road` seulement :
 | Étape | Commande | Contenu |
 |---|---|---|
 | 1. Test mémoire | `python -m src.campaign check` | Quelques batchs des 5 architectures, pic de mémoire GPU |
-| 2. Pilote | `python -m src.campaign pilot` | 3 configurations à 50 epochs |
-| 2 bis. Contrôle | `python -m src.campaign pilot --epochs 30` | Les mêmes à 30 epochs, sans early stopping |
+| 2. Image entière | `python -m src.campaign full` | Les 13 configurations |
 | 3. Route seule | `python -m src.campaign road --seeds 42 43 44` | 5 modèles × 3 seeds |
-| 4. Complet | `python -m src.campaign full` | Les 13 configurations image entière |
+| Option : contrôle | `python -m src.campaign pilot --epochs 30` | 3 configurations à 30 epochs, pour mesurer l'effet de la durée |
 
 (`python` = `.venv\Scripts\python.exe`. Ajouter `--dry-run` pour voir les commandes sans rien lancer.)
 
@@ -55,7 +54,6 @@ Images « route seule », nécessaires pour l'étape `road` seulement :
 - **Mémoire insuffisante :** ajouter `--divide-batch 2` (ou 4) à toutes les étapes. Le batch effectif reste 32.
 - **Stratégie de l'étape `road` :** choisie sur le F1 de **validation** si les 13 configurations ont été
   entraînées avec le même protocole (`full` avant `road`). Sinon, ce sont les stratégies de novembre 2026.
-- **Étape 4 :** à lancer seulement si le pilote montre un gain à 50 epochs par rapport au contrôle à 30.
 
 ## 4. Résultats
 
