@@ -121,6 +121,10 @@ inference latency and test predictions, and logs them to MLflow.
 | Partial fine-tuning | last backbone stage + head (AlexNet: last 2 conv + FC layers; ViT: last 4 blocks) |
 | Full fine-tuning | all layers (backbone LR = 1e-5, head LR = 1e-3) |
 
+**On a local GPU** (fixed 50 epochs without early stopping, several seeds, resumable):
+`python -m src.campaign check|pilot|full|road`, see [`docs/entrainement_gpu_local.md`](docs/entrainement_gpu_local.md).
+Single run: `--no-early-stopping`, `--patience`, `--seed`, and `--resume <run folder>` after an interruption.
+
 ### Comparison and explainability
 
 ```bash

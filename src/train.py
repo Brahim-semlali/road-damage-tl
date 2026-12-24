@@ -8,11 +8,17 @@ Examples
     # A pretrained model with one of the three transfer-learning strategies
     python -m src.train --model convnextv2 --strategy feature_extraction --data-root ... --out ...
 
+    # Fixed duration (no early stopping), another seed; then continue it after an interruption
+    python -m src.train --model alexnet --strategy partial_finetune --epochs 50 --no-early-stopping --seed 43 ...
+    python -m src.train --resume <out>/<model>__<strategy>__<timestamp>
+
 Every run writes into ``<out>/<model>__<strategy>__<timestamp>/``:
     config.json         exact configuration used
-    history.csv         train/val loss, accuracy and macro-F1 per epoch
-    curves.png          learning curves (accuracy and loss, train vs validation)
-    best.pt             weights of the epoch with the lowest validation loss
+    history.csv         train/val loss, accuracy, validation macro-F1 and learning rates per epoch
+    curves.png          learning curves (accuracy, loss, validation macro-F1, learning rates)
+    best.pt             weights of the epoch with the lowest validation loss (the ones evaluated)
+    last.pt             weights of the last epoch
+    resume.pt           full training state after each epoch, deleted once the run is finished
     metrics.json        test metrics + parameters, training time, GPU memory, latency
     predictions.npz     test labels and predicted probabilities (for ROC curves, error analysis)
     confusion_matrix.png
@@ -23,6 +29,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
+import random
 import time
 from datetime import datetime
 from pathlib import Path
@@ -38,7 +46,7 @@ import torch.nn as nn
 import yaml
 from sklearn.metrics import (accuracy_score, classification_report, confusion_matrix,
                              ConfusionMatrixDisplay, f1_score, precision_recall_fscore_support,
-                             roc_auc_score)
+                             recall_score, roc_auc_score)
 from torch.utils.data import DataLoader
 
 from src.data.dataset import RoadDamageDataset
@@ -61,7 +69,14 @@ def load_config() -> dict:
     ap.add_argument("--lr", type=float)
     ap.add_argument("--lr-backbone", type=float)
     ap.add_argument("--timm-name", help="override the timm model id (e.g. convnextv2_base)")
-    ap.add_argument("--data-root", default="data/raw", help="folder the split CSV paths are relative to")
+    ap.add_argument("--seed", type=int, help="random seed (default: seed of the config)")
+    ap.add_argument("--patience", type=int, help="early stopping patience in epochs")
+    ap.add_argument("--no-early-stopping", action="store_true",
+                    help="always train for --epochs epochs (best.pt is still the best validation loss)")
+    ap.add_argument("--resume", type=Path, metavar="RUN_DIR",
+                    help="continue an interrupted run with its own config.json (only --data-root and "
+                         "--num-workers can be changed)")
+    ap.add_argument("--data-root", help="folder the split CSV paths are relative to (default: data/raw)")
     ap.add_argument("--out", default="runs", help="output folder (use Google Drive on Colab)")
     ap.add_argument("--splits-dir", help="folder with train/val/test.csv (default: data.splits_dir of the config; "
                                          "cross-validation: data/splits/cv/fold<k>)")
@@ -77,15 +92,30 @@ def load_config() -> dict:
                     help="folder for MLflow artifacts (used when the experiment is created)")
     a = ap.parse_args()
 
+    if a.resume:
+        if not (a.resume / "resume.pt").exists():
+            raise SystemExit(f"Nothing to resume in {a.resume}: no resume.pt (run finished or not started).")
+        cfg = json.load(open(a.resume / "config.json"))
+        cfg["resume"] = str(a.resume)
+        if a.data_root:
+            cfg["data_root"] = a.data_root
+        if a.num_workers is not None:
+            cfg["data"]["num_workers"] = a.num_workers
+        return cfg
+
     cfg = yaml.safe_load(open(a.config, encoding="utf-8"))
     t, d = cfg["train"], cfg["data"]
     for key, val in [("model", a.model), ("strategy", a.strategy)]:
         if val is not None:
             cfg[key] = val
     for key, val in [("epochs", a.epochs), ("batch_size", a.batch_size), ("lr", a.lr),
-                     ("lr_backbone", a.lr_backbone)]:
+                     ("lr_backbone", a.lr_backbone), ("early_stopping_patience", a.patience)]:
         if val is not None:
             t[key] = val
+    if a.no_early_stopping:
+        t["early_stopping_patience"] = 0          # 0 = disabled
+    if a.seed is not None:
+        cfg["seed"] = a.seed
     if a.num_workers is not None:
         d["num_workers"] = a.num_workers
     if a.splits_dir:
@@ -93,7 +123,7 @@ def load_config() -> dict:
     if cfg["model"] == "scratch_cnn":
         cfg["strategy"] = "from_scratch"
     t["accum_steps"] = a.accum_steps
-    cfg.update(timm_name=a.timm_name, data_root=a.data_root, out=a.out,
+    cfg.update(timm_name=a.timm_name, data_root=a.data_root or "data/raw", out=a.out,
                pretrained=not a.no_pretrained, max_batches=a.max_batches, mlflow_uri=a.mlflow_uri,
                mlflow_artifacts=a.mlflow_artifacts, extra_test=a.extra_test, tag=a.tag)
     return cfg
@@ -178,20 +208,46 @@ def measure_latency(net, device, image_size: int, runs: int = 50) -> float:
 
 
 def plot_curves(hist: pd.DataFrame, path: Path, title: str) -> None:
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4))
+    fig, ((a1, a2), (a3, a4)) = plt.subplots(2, 2, figsize=(11, 8))
     a1.plot(hist.epoch, hist.train_acc, label="train")
     a1.plot(hist.epoch, hist.val_acc, label="validation")
     a1.set(xlabel="Epoch", ylabel="Accuracy", title="Accuracy")
     a2.plot(hist.epoch, hist.train_loss, label="train")
     a2.plot(hist.epoch, hist.val_loss, label="validation")
     a2.set(xlabel="Epoch", ylabel="Loss", title="Loss")
-    for a in (a1, a2):
+    a3.plot(hist.epoch, hist.val_f1_macro, color="tab:orange", label="validation")
+    a3.set(xlabel="Epoch", ylabel="Macro F1", title="Validation macro F1")
+    a4.plot(hist.epoch, hist.lr, label="head")
+    if hist.lr_backbone.notna().any():
+        a4.plot(hist.epoch, hist.lr_backbone, label="backbone")
+    a4.set(xlabel="Epoch", ylabel="Learning rate", title="Learning rate (end of epoch)", yscale="log")
+    best = hist.epoch[hist.val_loss.idxmin()]
+    for a in (a1, a2, a3):
+        a.axvline(best, color="gray", ls="--", lw=1, label=f"best epoch ({best})")
+    for a in (a1, a2, a3, a4):
         a.legend()
         a.grid(alpha=0.3)
     fig.suptitle(title)
     fig.tight_layout()
     fig.savefig(path, dpi=200)
     plt.close(fig)
+
+
+def save_state(path: Path, **state) -> None:
+    """Write the training state atomically: an interruption during the write keeps the previous one."""
+    state["rng"] = {"python": random.getstate(), "numpy": np.random.get_state(), "torch": torch.get_rng_state(),
+                    "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else []}
+    tmp = path.with_suffix(".tmp")
+    torch.save(state, tmp)
+    os.replace(tmp, path)
+
+
+def restore_rng(rng: dict) -> None:
+    random.setstate(rng["python"])
+    np.random.set_state(rng["numpy"])
+    torch.set_rng_state(rng["torch"])
+    if rng["cuda"] and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(rng["cuda"])
 
 
 def test_metrics(y, probs, classes) -> dict:
@@ -216,11 +272,16 @@ def main() -> None:
     amp = bool(t["mixed_precision"]) and device.type == "cuda"
 
     run_name = f"{cfg['model']}__{cfg['strategy']}"
-    out = Path(cfg["out"]) / f"{run_name}__{datetime.now():%Y%m%d-%H%M%S}"
+    resume = cfg.pop("resume", None)
+    out = Path(resume) if resume else Path(cfg["out"]) / f"{run_name}__{datetime.now():%Y%m%d-%H%M%S}"
     if cfg["tag"]:
         run_name += f"__{cfg['tag']}"   # MLflow run name only (the folder name format is unchanged)
     out.mkdir(parents=True, exist_ok=True)
-    cfg["environment"] = environment_info()      # Python/library versions, CUDA, GPU
+    env = environment_info()                     # Python/library versions, CUDA, GPU
+    if resume:
+        cfg.setdefault("resumed", []).append({"at": f"{datetime.now():%Y-%m-%d %H:%M:%S}", "environment": env})
+    else:
+        cfg["environment"] = env
     json.dump(cfg, open(out / "config.json", "w"), indent=2)
     print(f"Run: {run_name} | device: {device} | AMP: {amp} | splits: {d['splits_dir']} | output: {out}")
 
@@ -264,8 +325,24 @@ def main() -> None:
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats()
     history, best_loss, best_epoch, patience = [], float("inf"), 0, 0
+    elapsed, peak_before = 0.0, 0.0              # training time and GPU memory before an interruption
+    max_patience = t["early_stopping_patience"]  # 0 = no early stopping
+    if resume:
+        st = torch.load(out / "resume.pt", map_location="cpu", weights_only=False)   # our own file
+        net.load_state_dict(st["model"])
+        optimizer.load_state_dict(st["optimizer"])
+        scheduler.load_state_dict(st["scheduler"])
+        scaler.load_state_dict(st["scaler"])
+        g.set_state(st["generator"])
+        restore_rng(st["rng"])
+        history, best_loss, best_epoch = st["history"], st["best_loss"], st["best_epoch"]
+        patience, elapsed, peak_before = st["patience"], st["elapsed"], st["peak_mem"]
+        print(f"Resuming after epoch {len(history)} (best epoch: {best_epoch})")
     t_start = time.perf_counter()
-    for epoch in range(1, t["epochs"] + 1):
+    for epoch in range(len(history) + 1, t["epochs"] + 1):
+        if max_patience and patience >= max_patience:
+            print(f"Early stopping at epoch {epoch - 1} (best epoch: {best_epoch})")
+            break
         net.train()
         run_loss, correct, seen = 0.0, 0, 0
         optimizer.zero_grad(set_to_none=True)
@@ -276,6 +353,8 @@ def main() -> None:
             with torch.autocast(device_type=device.type, enabled=amp):
                 logits = net(x)
                 loss = criterion(logits.float(), y)
+            if not torch.isfinite(loss):
+                raise SystemExit(f"Non-finite loss at epoch {epoch}, batch {i + 1}: run stopped.")
             scaler.scale(loss / t["accum_steps"]).backward()
             if (i + 1) % t["accum_steps"] == 0:
                 scaler.step(optimizer)
@@ -290,25 +369,31 @@ def main() -> None:
         row = {"epoch": epoch, "train_loss": run_loss / seen, "train_acc": correct / seen,
                "val_loss": val_loss, "val_acc": accuracy_score(vy, vprobs.argmax(1)),
                "val_f1_macro": f1_score(vy, vprobs.argmax(1), average="macro", zero_division=0),
-               "lr": optimizer.param_groups[0]["lr"]}
+               "lr": optimizer.param_groups[0]["lr"],
+               "lr_backbone": optimizer.param_groups[1]["lr"] if len(optimizer.param_groups) > 1 else float("nan")}
         history.append(row)
         print(f"Epoch {epoch:3d}/{t['epochs']} | train loss {row['train_loss']:.4f} acc {row['train_acc']:.3f}"
               f" | val loss {val_loss:.4f} acc {row['val_acc']:.3f} f1 {row['val_f1_macro']:.3f}")
-        mlflow_call(mlflow, "log_metrics", {k: v for k, v in row.items() if k != "epoch"}, step=epoch)
+        mlflow_call(mlflow, "log_metrics", {k: v for k, v in row.items() if k != "epoch" and not math.isnan(v)}, step=epoch)
 
         if val_loss < best_loss:  # checkpoint on the best validation loss
             best_loss, best_epoch, patience = val_loss, epoch, 0
             torch.save(net.state_dict(), out / "best.pt")
         else:
             patience += 1
-            if patience >= t["early_stopping_patience"]:
-                print(f"Early stopping at epoch {epoch} (best epoch: {best_epoch})")
-                break
-    train_time = time.perf_counter() - t_start
-    peak_mem = torch.cuda.max_memory_allocated() / 1024**2 if device.type == "cuda" else 0.0
+        peak_mem = max(peak_before, torch.cuda.max_memory_allocated() / 1024**2 if device.type == "cuda" else 0.0)
+        pd.DataFrame(history).to_csv(out / "history.csv", index=False)
+        t_save = time.perf_counter()
+        save_state(out / "resume.pt", model=net.state_dict(), optimizer=optimizer.state_dict(),
+                   scheduler=scheduler.state_dict(), scaler=scaler.state_dict(), generator=g.get_state(),
+                   history=history, best_loss=best_loss, best_epoch=best_epoch, patience=patience,
+                   elapsed=elapsed + t_save - t_start, peak_mem=peak_mem)
+        t_start += time.perf_counter() - t_save      # not counted in the training time
+    train_time = elapsed + time.perf_counter() - t_start
+    peak_mem = max(peak_before, torch.cuda.max_memory_allocated() / 1024**2 if device.type == "cuda" else 0.0)
+    torch.save(net.state_dict(), out / "last.pt")
 
     hist = pd.DataFrame(history)
-    hist.to_csv(out / "history.csv", index=False)
     plot_curves(hist, out / "curves.png", run_name)
 
     # ---- test evaluation with the best checkpoint (the test set is used ONCE, here)
@@ -316,6 +401,10 @@ def main() -> None:
     _, ty, tprobs = predict(net, test_dl, criterion, device, amp, cfg["max_batches"])
     metrics = test_metrics(ty, tprobs, classes)
     metrics.update(info, best_epoch=best_epoch, epochs_run=len(history),
+                   seed=cfg["seed"], best_val_loss=best_loss,
+                   best_val_f1_macro=history[best_epoch - 1]["val_f1_macro"],   # to choose a strategy without the test set
+                   test_recall_per_class=dict(zip(classes, recall_score(
+                       ty, tprobs.argmax(1), labels=list(range(len(classes))), average=None, zero_division=0).tolist())),
                    train_time_s=round(train_time, 1), peak_gpu_mem_mb=round(peak_mem, 1),
                    latency_ms=round(measure_latency(net, device, d["image_size"]), 2),
                    device=torch.cuda.get_device_name(0) if device.type == "cuda" else "cpu")
@@ -346,6 +435,7 @@ def main() -> None:
     for f in ("history.csv", "curves.png", "metrics.json", "confusion_matrix.png", "config.json"):
         mlflow_call(mlflow, "log_artifact", str(out / f))
     mlflow_call(mlflow, "end_run")
+    (out / "resume.pt").unlink(missing_ok=True)      # finished: the full state is no longer needed
 
 
 if __name__ == "__main__":
