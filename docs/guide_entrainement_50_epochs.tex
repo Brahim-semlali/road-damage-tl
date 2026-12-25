@@ -1,0 +1,215 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{booktabs,tabularx,array,xcolor,enumitem,fancyhdr,titlesec,textcomp,amssymb}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+\definecolor{accent}{RGB}{31,78,121}
+\definecolor{codebg}{RGB}{243,245,248}
+\definecolor{okbg}{RGB}{234,246,238}
+\definecolor{warnbg}{RGB}{253,243,228}
+\titleformat{\section}{\Large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{accent}}{\thesubsection}{0.5em}{}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.25}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small Road Damage Classification}\rhead{\small Guide d'entraînement -- 50 epochs}\cfoot{\thepage}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{codebg},frame=leftline,framerule=2.5pt,rulecolor=\color{accent},
+  framexleftmargin=6pt,xleftmargin=12pt,framesep=4pt,columns=fullflexible,keepspaces=true,upquote=true,
+  aboveskip=6pt,belowskip=6pt,showstringspaces=false}
+\newcommand{\bloc}[3]{\par\smallskip\noindent\colorbox{#1}{\parbox{\dimexpr\linewidth-2\fboxsep}{\textbf{#2} #3}}\par\smallskip}
+\newcommand{\ok}[1]{\bloc{okbg}{Résultat attendu.}{#1}}
+\newcommand{\warn}[1]{\bloc{warnbg}{Attention.}{#1}}
+
+\begin{document}
+{\color{accent}\huge\bfseries Entraîner les modèles à 50 epochs\par}
+{\large Guide pas à pas pour un PC Windows avec une carte NVIDIA RTX 4070\par}
+\smallskip
+Dépôt : \url{https://github.com/Brahim-semlali/road-damage-tl}
+
+\section*{En bref}
+Il y a \textbf{18 entraînements} à lancer : 13 sur les images entières et 5 sur la « route seule ». Chaque modèle
+s'entraîne pendant \textbf{exactement 50 epochs}, sans arrêt anticipé. Tout est déjà réglé dans le code : il n'y a
+\textbf{aucun fichier à modifier}. Après l'installation, trois commandes suffisent :
+
+\begin{lstlisting}
+python -m src.campaign check
+python -m src.campaign full
+python -m src.campaign road
+\end{lstlisting}
+
+On peut arrêter et reprendre à tout moment en relançant la même commande.
+
+\section{Avant de commencer}
+\begin{itemize}[label=$\square$]
+  \item La carte NVIDIA et son pilote à jour.
+  \item \textbf{Python 3.12} (\url{https://www.python.org/downloads/}) et \textbf{Git} (\url{https://git-scm.com/}).
+  \item Environ \textbf{25 Go} libres : PyTorch, dataset, images « route seule » et modèles.
+  \item Un compte Kaggle (gratuit) pour télécharger le dataset.
+  \item La mise en veille de Windows désactivée, et le PC branché sur secteur.
+\end{itemize}
+
+Toutes les commandes se tapent dans l'\textbf{Invite de commandes} (menu Démarrer, taper \texttt{cmd}), pas dans
+PowerShell. Taper une ligne à la fois.
+
+\begin{lstlisting}
+nvidia-smi
+\end{lstlisting}
+\ok{Un tableau avec le nom de la carte et sa mémoire (8 ou 12 Go). Sinon, installer le pilote NVIDIA.}
+
+\section{Installation (une seule fois)}
+\textbf{1. Récupérer le projet}
+\begin{lstlisting}
+cd C:\
+git clone https://github.com/Brahim-semlali/road-damage-tl.git
+cd road-damage-tl
+\end{lstlisting}
+Si Windows refuse d'écrire dans \texttt{C:\textbackslash}, choisir un autre dossier. Si le projet est déjà cloné, lancer
+\texttt{git pull} dans son dossier.
+
+\textbf{2. Créer et activer l'environnement Python}
+\begin{lstlisting}
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+\end{lstlisting}
+La ligne de commande doit commencer par \texttt{(.venv)}.
+
+\pagebreak
+\textbf{3. Installer PyTorch avec CUDA, puis le reste} (dans cet ordre)
+\begin{lstlisting}
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+pip install -r requirements.txt
+\end{lstlisting}
+
+\textbf{4. Vérifier que PyTorch voit la carte}
+\begin{lstlisting}
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+\end{lstlisting}
+\ok{\texttt{True NVIDIA GeForce RTX 4070}. Si c'est \texttt{False} ou une erreur, voir la section~\ref{sec:pb}.}
+
+\section{Préparer les données}
+\textbf{1. Télécharger le dataset} (environ 690 Mo) :
+\url{https://www.kaggle.com/datasets/prudhvignv/road-damage-classification-and-assessment}
+
+\textbf{2. Extraire l'archive dans} \texttt{data\textbackslash raw}, pour obtenir exactement :
+\begin{lstlisting}
+road-damage-tl\data\raw\sih_road_dataset\good
+road-damage-tl\data\raw\sih_road_dataset\satisfactory
+road-damage-tl\data\raw\sih_road_dataset\poor
+road-damage-tl\data\raw\sih_road_dataset\very_poor
+\end{lstlisting}
+
+\textbf{3. Créer les images « route seule »} (une seule fois) :
+\begin{lstlisting}
+python -m src.data.make_road_images --raw data/raw --out data/road
+\end{lstlisting}
+\ok{\texttt{2066 images written to data\textbackslash road}.}
+
+\warn{Ne pas lancer \texttt{make\_splits} et ne pas modifier \texttt{data\textbackslash splits}. Les listes
+train/validation/test doivent rester les mêmes que celles de l'équipe, sinon les résultats ne sont plus comparables.}
+
+\section{Lancer les entraînements}
+\subsection{Test rapide}
+\begin{lstlisting}
+python -m src.campaign check
+\end{lstlisting}
+Cette commande essaie les 5 modèles sur quelques images et télécharge les poids pré-entraînés. Rien n'est conservé
+pour les résultats.
+\ok{5 lignes \texttt{OK}, avec la mémoire GPU utilisée. Sur Colab, le maximum était de 4,1 Go (NFNet-F1) : une carte
+de 8 Go devrait donc suffire.}
+
+\subsection{Images entières : 13 entraînements}
+\begin{lstlisting}
+python -m src.campaign full
+\end{lstlisting}
+Le CNN de référence, puis AlexNet, ConvNeXtV2, ViT-B/16 et NFNet-F1 avec les 3 stratégies chacun.
+
+\subsection{Route seule : 5 entraînements}
+À lancer \textbf{après} \texttt{full} : la meilleure stratégie de chaque modèle est alors choisie automatiquement
+sur la validation.
+\begin{lstlisting}
+python -m src.campaign road
+\end{lstlisting}
+
+\subsection{Pendant l'entraînement}
+\begin{itemize}
+  \item \texttt{[3/13] alexnet / partial\_finetune / seed 42: new} : le troisième entraînement commence.
+  \item \texttt{Epoch  12/50 | train loss ... | val loss ...} : l'epoch 12 est terminée.
+  \item \textbf{Durée :} sur Colab (Tesla T4), une epoch prenait environ 20 à 45 secondes, soit 6 à 8 heures estimées
+        pour les 18 entraînements. La durée sur la RTX 4070 n'a pas été mesurée : les premiers modèles donneront une idée.
+  \item \textbf{Arrêter :} Ctrl+C. \textbf{Reprendre :} rouvrir l'invite de commandes, puis :
+\end{itemize}
+\begin{lstlisting}
+cd C:\road-damage-tl
+.venv\Scripts\activate
+python -m src.campaign full
+\end{lstlisting}
+Les entraînements finis sont marqués \texttt{done} et sautés. Celui qui a été coupé reprend après sa dernière epoch
+terminée (\texttt{resume}).
+
+\ok{À la fin de chaque commande : \texttt{All done}. Si le message est \texttt{Failed}, relancer la même commande, et
+envoyer le texte de l'erreur si elle revient.}
+
+\subsection{Option : répéter pour confirmer}
+S'il reste du temps, répéter la route seule avec deux autres graines (10 entraînements de plus). C'est ce qui permettra
+de dire si l'écart entre deux modèles est réel ou dû au hasard.
+\begin{lstlisting}
+python -m src.campaign road --seeds 43 44
+\end{lstlisting}
+
+\section{Envoyer les résultats}
+Ces commandes préparent un dossier \texttt{envoi} avec les tableaux, les courbes et les 5 modèles « route seule » :
+\begin{lstlisting}
+python -m src.compare --runs runs/e50/full --out envoi/tableau_images_entieres
+python -m src.compare --runs runs/e50/road --out envoi/tableau_route_seule
+robocopy runs\e50 envoi\resultats /E /XF *.pt
+robocopy runs\e50\road envoi\modeles_route /E /XF last.pt resume.pt
+\end{lstlisting}
+
+Mettre ensuite le dossier \texttt{envoi} sur Google Drive et partager le lien (environ 1,2 Go, à cause des modèles).
+
+\warn{Garder le dossier \texttt{runs} sur le PC jusqu'à la fin du projet : il contient tous les modèles, y compris
+ceux des images entières. Ne pas le mettre sur GitHub.}
+
+\section{Problèmes fréquents}\label{sec:pb}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{5.2cm}X}
+\toprule
+\textbf{Message} & \textbf{Solution}\\
+\midrule
+\texttt{No CUDA GPU seen by PyTorch} ou \texttt{False} & PyTorch est installé sans CUDA. Lancer
+\texttt{pip uninstall -y torch torchvision}, puis refaire l'étape 3 de l'installation.\\
+\texttt{CUDA out of memory} & Fermer les jeux et le navigateur. Si l'erreur revient, ajouter \texttt{-{}-divide-batch 2}
+à \textbf{toutes} les commandes \texttt{src.campaign} (puis 4 si besoin). Les réglages d'entraînement restent équivalents.\\
+\texttt{... images missing in data/raw} & Le dataset n'est pas au bon endroit : vérifier les dossiers de la section 3.\\
+\texttt{No module named ...} & L'environnement n'est pas activé : \texttt{.venv\textbackslash Scripts\textbackslash activate}.\\
+\texttt{Non-finite loss} & L'entraînement a divergé. Relancer la commande ; si l'erreur revient, l'envoyer à l'équipe.\\
+\texttt{py} n'est pas reconnu & Installer Python 3.12 en cochant \emph{Add python.exe to PATH}.\\
+\bottomrule
+\end{tabularx}
+
+\section{Réglages utilisés (pour information)}
+\begin{tabularx}{\linewidth}{p{4.2cm}X}
+\toprule
+Epochs & 50 pour tous les modèles, sans arrêt anticipé\\
+Modèle évalué & Celui de l'epoch avec la plus petite perte de validation, pas forcément la 50\textsuperscript{e}\\
+Images & 224$\times$224 ; 1\,446 train, 310 validation, 310 test\\
+Batch effectif & 32 (NFNet-F1 : 16 $\times$ 2 accumulations)\\
+Optimiseur & AdamW ; taux $10^{-3}$ (classifieur) et $10^{-5}$ (couches pré-entraînées)\\
+Graine & 42\\
+\bottomrule
+\end{tabularx}
+
+\section{Solution de secours : Google Colab}
+Si la carte pose problème, les notebooks du dossier \texttt{notebooks} font le même travail avec un GPU T4 :
+\begin{enumerate}
+  \item \texttt{01\_train\_colab.ipynb} : \emph{Exécution > Tout exécuter}, \textbf{5 fois} (il passe seul au modèle suivant).
+  \item \texttt{04\_road\_only\_colab.ipynb} : les 5 modèles sur la route seule.
+  \item \texttt{02\_analysis\_colab.ipynb} : tableaux, courbes et Grad-CAM.
+\end{enumerate}
+Prévoir environ \textbf{5 Go libres sur Google Drive}. Sur Colab, un entraînement coupé recommence à zéro ; ceux qui
+sont finis sont conservés.
+\end{document}

@@ -1,5 +1,7 @@
 # Entraînement sur un GPU local (RTX 4070)
 
+Version PDF, pas à pas : [`guide_entrainement_50_epochs.pdf`](guide_entrainement_50_epochs.pdf).
+
 Tous les modèles sont entraînés pendant 50 epochs, sans early stopping, avec le meilleur checkpoint de validation.
 Tout le reste ne change pas (`configs/base.yaml` : découpage, augmentation, AdamW, LR, warm-up de 2 epochs,
 batch effectif de 32). Le scheduler cosinus se recalcule seul selon le nombre d'epochs.

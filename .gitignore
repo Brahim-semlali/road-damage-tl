@@ -44,3 +44,6 @@ report/*.toc
 report/*.out
 models_road/
 results_road.zip
+
+# Results prepared for the team (docs/guide_entrainement_50_epochs.pdf)
+envoi/
